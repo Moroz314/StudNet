@@ -59,18 +59,21 @@ class FileService:
             FileType.APPLICATION_FILE: os.getenv('S3_ANNOUNCEMENT_BUCKET', 'announcement-bucket'),
             FileType.PROJECT_POST_FILE: os.getenv('S3_MEDIA_BUCKET', 'media-bucket'),
             FileType.USER_DOCUMENT: os.getenv('S3_PROJECT_FILES_BUCKET', 'project-files'),
+            FileType.CHAMPIONSHIP_FILE: os.getenv('S3_PROJECT_FILES_BUCKET', 'project-files'),
             FileType.OTHER: os.getenv('S3_PROJECT_FILES_BUCKET', 'project-files'),
         }
         return bucket_mapping.get(file_type, os.getenv('S3_PROJECT_FILES_BUCKET', 'project-files'))
 
-    def _generate_s3_key(self, file_type: FileType, original_filename: str, user_id: int) -> str:
+    def _generate_s3_key(self, file_type: FileType, original_filename: Optional[str], user_id: int) -> str:
         """Генерация уникального ключа для S3"""
         from uuid import uuid4
         from datetime import datetime
+        import re
 
         timestamp = datetime.now().strftime("%Y/%m/%d")
         unique_id = uuid4()
-        safe_filename = original_filename.replace(" ", "_")
+        base_name = Path(original_filename or "file").name
+        safe_filename = re.sub(r"[^a-zA-Z0-9._\-\u0400-\u04FF]", "_", base_name.replace(" ", "_"))[:180] or "file"
 
         prefix_mapping = {
             FileType.AVATAR: f"avatars/{user_id}",
@@ -82,6 +85,7 @@ class FileService:
             FileType.APPLICATION_FILE: f"applications/{timestamp}",
             FileType.PROJECT_POST_FILE: f"posts/{timestamp}",
             FileType.USER_DOCUMENT: f"users/{user_id}/documents",
+            FileType.CHAMPIONSHIP_FILE: f"championships/{timestamp}",
             FileType.OTHER: f"other/{timestamp}",
         }
 
@@ -203,8 +207,9 @@ class FileService:
         bucket = self._get_bucket_for_file_type(file_type)
         s3_service = self._get_s3_service(bucket)
 
-        s3_key = self._generate_s3_key(file_type, file.filename, user_id)
-        content_type = file.content_type or mimetypes.guess_type(file.filename)[0] or 'application/octet-stream'
+        safe_orig_name = Path(file.filename or "file").name
+        s3_key = self._generate_s3_key(file_type, safe_orig_name, user_id)
+        content_type = file.content_type or mimetypes.guess_type(safe_orig_name)[0] or 'application/octet-stream'
 
         try:
             file.file.seek(0)
@@ -222,7 +227,7 @@ class FileService:
 
             file_metadata = self.file_repo.create_file_metadata(
                 s3_key=s3_key,
-                original_filename=file.filename,
+                original_filename=safe_orig_name,
                 file_type=file_type.value,
                 mime_type=content_type,
                 size_bytes=size_bytes,
@@ -317,12 +322,18 @@ class FileService:
 
     async def delete_file(
             self,
-            file_id: UUID
+            file_id: UUID,
+            user_id: Optional[int] = None,
+            force: bool = False
     ) -> Dict[str, Any]:
-        """Удаление файла"""
+        """Удаление файла (с проверкой владельца, если не передан force=True)"""
         file_metadata = self.file_repo.get_file_by_id(file_id)
         if not file_metadata:
             raise HTTPException(status_code=404, detail="File not found")
+
+        if user_id is not None and not force and file_metadata.uploaded_by is not None:
+            if file_metadata.uploaded_by != user_id:
+                raise HTTPException(status_code=403, detail="You can only delete files you uploaded")
 
         try:
             bucket = self._get_bucket_for_file_type(FileType(file_metadata.file_type))
@@ -340,9 +351,22 @@ class FileService:
             else:
                 raise HTTPException(status_code=500, detail="Failed to delete file metadata")
 
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Error deleting file {file_id}: {str(e)}")
             raise HTTPException(status_code=500, detail=f"Failed to delete file: {str(e)}")
+
+    async def get_file_content(self, file_id: UUID) -> Tuple[bytes, str, str]:
+        """Получить содержимое файла напрямую из S3 для прокси-раздачи"""
+        file_metadata = self.file_repo.get_file_by_id(file_id)
+        if not file_metadata:
+            raise HTTPException(status_code=404, detail="File not found")
+
+        bucket = self._get_bucket_for_file_type(FileType(file_metadata.file_type))
+        s3_service = self._get_s3_service(bucket)
+        data, content_type = await s3_service.get_object_bytes(file_metadata.s3_key)
+        return data, file_metadata.mime_type or content_type, file_metadata.original_filename
 
     async def get_file_url(
             self,

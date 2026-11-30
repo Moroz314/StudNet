@@ -1,193 +1,120 @@
-// components/Auth/ProtectedRoute.jsx - ПОЛНОСТЬЮ ИСПРАВЛЕННЫЙ
 import { useEffect, useState, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import { websocketService } from '../../services/websocket';
 import { fetchProfile } from '../../store/slices/profile';
-import { isAuthTokenError, clearAuthSession, isProfileMissingError, formatApiError } from '../../services/api';
+import { logout } from '../../store/slices/auth';
+import { isAuthTokenError, clearAuthSession, isProfileMissingError } from '../../services/api';
+
+const PUBLIC_ROUTES = ['/auth', '/login', '/registr', '/registr_code', '/registr_profile'];
 
 export const ProtectedRoute = () => {
   const location = useLocation();
   const dispatch = useDispatch();
-  const { profile, isLoading, error } = useSelector(state => state.profile);
-  
-  // 🔥 ИСПОЛЬЗУЕМ ПРАВИЛЬНЫЙ КЛЮЧ И ДОБАВЛЯЕМ REF ДЛЯ ОТСЛЕЖИВАНИЯ
-  const token = localStorage.getItem('token') || localStorage.getItem('access_token');
-  const [profileCheckComplete, setProfileCheckComplete] = useState(false);
-  const [hasTokenError, setHasTokenError] = useState(false);
-  
-  // 🔥 REF ДЛЯ ОТСЛЕЖИВАНИЯ КОЛИЧЕСТВА ПОПЫТОК
-  const checkAttemptsRef = useRef(0);
-  const maxAttempts = 2; // Максимум 2 попытки
-  
-  console.log('🔒 ProtectedRoute check:', {
-    hasToken: !!token,
-    tokenValue: token ? token.substring(0, 20) + '...' : 'none',
-    profileExists: !!profile,
-    profileId: profile?.id,
-    isLoading,
-    errorStatus: error?.status,
-    attempts: checkAttemptsRef.current,
-    currentPath: location.pathname,
-    profileCheckComplete,
-    hasTokenError
-  });
-  
-  // 🔥 ЭФФЕКТ ДЛЯ ПРОВЕРКИ ПРОФИЛЯ С ЗАЩИТОЙ ОТ ПЕТЛИ
+  const { profile, isLoading } = useSelector((state) => state.profile);
+  const authToken = useSelector((state) => state.auth.token);
+  const token = authToken || localStorage.getItem('token') || localStorage.getItem('access_token');
+
+  const [status, setStatus] = useState('checking'); // checking | ready | token_error | profile_missing | network_error
+  const checkedForTokenRef = useRef(null);
+
   useEffect(() => {
+    if (!token) {
+      setStatus('ready');
+      return;
+    }
+    if (profile) {
+      setStatus('ready');
+      return;
+    }
+    if (checkedForTokenRef.current === token) {
+      return;
+    }
+    if (isLoading) return;
+
     let isMounted = true;
-    
-    // 🔥 ФУНКЦИЯ ОЧИСТКИ ТОКЕНА
-    const clearInvalidToken = () => {
-      console.log('🧹 Clearing invalid token...');
-      clearAuthSession();
-      
-      if (websocketService.isConnected()) {
-        websocketService.disconnect();
-      }
-      
-      if (isMounted) {
-        setHasTokenError(true);
-        setProfileCheckComplete(true);
-      }
-    };
-    
-    const checkProfile = async () => {
-      // 🔥 Если уже достигли максимального количества попыток
-      if (checkAttemptsRef.current >= maxAttempts) {
-        console.log('⏹️ Max profile check attempts reached');
-        if (isMounted) {
-          setProfileCheckComplete(true);
-        }
-        return;
-      }
-      
-      // 🔥 Если нет токена - не проверяем
-      if (!token) {
-        console.log('🔒 No token, skipping profile check');
-        if (isMounted) {
-          setProfileCheckComplete(true);
-        }
-        return;
-      }
-      
-      // 🔥 Если профиль уже загружен или есть ошибка токена
-      if (profile || hasTokenError) {
-        console.log('⏭️ Profile already loaded or token error');
-        if (isMounted) {
-          setProfileCheckComplete(true);
-        }
-        return;
-      }
-      
-      // 🔥 Если уже идет загрузка - выходим
-      if (isLoading) {
-        console.log('⏳ Profile loading in progress');
-        return;
-      }
-      
-      checkAttemptsRef.current++;
-      console.log(`🔍 Profile check attempt ${checkAttemptsRef.current}/${maxAttempts}`);
-      
-      try {
-        const result = await dispatch(fetchProfile()).unwrap();
-        console.log('✅ Profile loaded successfully');
-        
-        if (isMounted) {
-          setProfileCheckComplete(true);
-          setHasTokenError(false);
-          checkAttemptsRef.current = 0; // Сбрасываем счетчик при успехе
-        }
-      } catch (error) {
-        console.error('❌ Profile check failed:', {
-          status: error.status,
-          message: error.message
-        });
-        
+    checkedForTokenRef.current = token;
+
+    dispatch(fetchProfile())
+      .unwrap()
+      .then(() => {
+        if (isMounted) setStatus('ready');
+      })
+      .catch((err) => {
         if (!isMounted) return;
-        
-        if (isAuthTokenError(error)) {
-          console.log('🔒 Authentication failed (token expired or invalid)');
-          clearInvalidToken();
-        } else if (isProfileMissingError(error)) {
-          console.log('👤 Profile missing — clearing incomplete registration session');
-          clearInvalidToken();
+        if (isAuthTokenError(err)) {
+          clearAuthSession();
+          dispatch(logout());
+          websocketService.disconnect();
+          setStatus('token_error');
+        } else if (isProfileMissingError(err)) {
+          // Keep valid JWT token and redirect to complete profile setup!
+          setStatus('profile_missing');
         } else {
-          // Другие ошибки - завершаем проверку
-          setProfileCheckComplete(true);
+          setStatus('network_error');
         }
-      }
-    };
-    
-    // 🔥 Запускаем проверку с небольшим debounce
-    const timeoutId = setTimeout(() => {
-      checkProfile();
-    }, 100);
-    
+      });
+
     return () => {
       isMounted = false;
-      clearTimeout(timeoutId);
     };
-  }, [dispatch, token, profile, isLoading, hasTokenError]);
-  
-  // 🔥 Маршруты, доступные без проверки профиля
-  const publicRoutes = [
-    '/auth',
-    '/login', 
-    '/registr',
-    '/registr_code',
-    '/registr_profile'
-  ];
-  
-  // 🔥 Если публичный маршрут - сразу пропускаем
-  if (publicRoutes.includes(location.pathname)) {
+  }, [dispatch, token, profile, isLoading]);
+
+  if (PUBLIC_ROUTES.includes(location.pathname)) {
     return <Outlet />;
   }
-  
-  // 🔥 Пока проверяем - показываем загрузку
-  if (token && !profileCheckComplete) {
+
+  if (!token) {
+    return <Navigate to="/auth" state={{ from: location }} replace />;
+  }
+
+  if (status === 'token_error') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-900">
+      <Navigate
+        to="/login"
+        state={{ from: location, message: 'Сессия истекла. Пожалуйста, войдите снова.' }}
+        replace
+      />
+    );
+  }
+
+  if (status === 'profile_missing') {
+    return <Navigate to="/registr_profile" state={{ from: location }} replace />;
+  }
+
+  if (!profile && (status === 'checking' || isLoading)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-[#080a12]">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto mb-4"></div>
-          <p className="text-gray-400">
-            {checkAttemptsRef.current > 0 ? 'Проверка сессии...' : 'Загрузка...'}
-          </p>
+          <div className="w-11 h-11 rounded-full border-2 border-purple-600 border-t-transparent animate-spin mx-auto mb-3" />
+          <p className="text-sm text-gray-500 dark:text-gray-400">Загрузка StudNet...</p>
         </div>
       </div>
     );
   }
-  
-  // 🔥 ЕСЛИ ТОКЕН НЕВАЛИДЕН ИЛИ ИСТЕК
-  if (hasTokenError) {
-    console.log('🔒 Token error detected, redirecting to login');
-    return <Navigate to="/login" state={{ 
-      from: location, 
-      message: 'Сессия истекла или регистрация не завершена. Войдите с email и паролем.' 
-    }} replace />;
+
+  if (!profile && status === 'network_error') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-[#080a12] p-4">
+        <div className="max-w-sm w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 text-center shadow-xl">
+          <div className="text-3xl mb-2">⚠️</div>
+          <h3 className="font-bold text-gray-900 dark:text-white mb-1">Нет связи с сервером</h3>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+            Не удалось загрузить профиль. Проверьте подключение и попробуйте ещё раз.
+          </p>
+          <button
+            onClick={() => {
+              checkedForTokenRef.current = null;
+              setStatus('checking');
+            }}
+            className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+          >
+            Повторить
+          </button>
+        </div>
+      </div>
+    );
   }
-  
-  // 🔥 ЕСЛИ НЕТ ТОКЕНА - на вход
-  if (!token) {
-    console.log('🔒 No token found in localStorage, redirecting to auth');
-    console.log('🔍 Available localStorage keys:', Object.keys(localStorage));
-    return <Navigate to="/auth" state={{ from: location }} replace />;
-  }
-  
-  // 🔥 ЕСЛИ ТОКЕН ЕСТЬ, НО ПРОФИЛЯ НЕТ
-  if (token && !profile && profileCheckComplete) {
-    console.log('👤 Has token but no profile');
-    
-    // Разрешаем доступ к созданию профиля
-    if (location.pathname === '/registr_profile') {
-      return <Outlet />;
-    }
-    
-    // Иначе перенаправляем на создание профиля
-    return <Navigate to="/registr_profile" state={{ from: location }} replace />;
-  }
-  
-  // 🔥 ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ
-  console.log('✅ All checks passed, allowing access');
+
   return <Outlet />;
 };

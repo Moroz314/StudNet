@@ -21,16 +21,18 @@ class TaskRepository(BaseRepository):
             task_type: str,
             description: Optional[str] = None,
             priority: str = TaskPriority.MEDIUM.value,
-            status: str = TaskStatus.TODO.value,
+            status: Optional[str] = None,
             deadline: Optional[datetime] = None,
             estimated_hours: Optional[int] = None,
-            assignees: Optional[List[int]] = None
+            assignees: Optional[List[int]] = None,
+            position: int = 0,
+            tags: Optional[List[str]] = None,
+            checklist: Optional[List[Dict[str, Any]]] = None,
     ) -> Task:
         if task_type == TaskType.URGENT_TASK.value and not deadline:
             raise ValueError("Urgent tasks must have a deadline")
 
-        if task_type == TaskType.IDEA.value:
-            status = TaskStatus.IDEA.value
+        resolved_status = status or (TaskStatus.IDEA.value if task_type == TaskType.IDEA.value else TaskStatus.TODO.value)
 
         task = Task(
             workspace_id=workspace_id,
@@ -39,11 +41,14 @@ class TaskRepository(BaseRepository):
             description=description,
             task_type=task_type,
             priority=priority,
-            status=status,
+            status=resolved_status,
             deadline=deadline,
             estimated_hours=estimated_hours,
             actual_hours=0,
-            assignees=assignees or []
+            assignees=list(set(assignees or [])),
+            position=position or 0,
+            tags=list(tags or []),
+            checklist=list(checklist or []),
         )
 
         self.session.add(task)
@@ -135,17 +140,24 @@ class TaskRepository(BaseRepository):
         if 'actual_hours' in kwargs and kwargs['actual_hours'] is not None:
             kwargs['actual_hours'] = max(0, kwargs['actual_hours'])
 
-        # Если статус меняется на DONE и есть estimated_hours, но нет actual_hours
+        # Если статус меняется на DONE и есть estimated_hours, но нет actual_hours (и оно не передано явно)
         if ('status' in kwargs and kwargs['status'] == TaskStatus.DONE.value and
+                'actual_hours' not in kwargs and
                 task.estimated_hours and not task.actual_hours):
             kwargs['actual_hours'] = task.estimated_hours
 
         if 'assignees' in kwargs and kwargs['assignees'] is not None:
-            # Убираем дубликаты
             kwargs['assignees'] = list(set(kwargs['assignees']))
 
+        if 'tags' in kwargs and kwargs['tags'] is not None:
+            kwargs['tags'] = list(kwargs['tags'])
+
+        if 'checklist' in kwargs and kwargs['checklist'] is not None:
+            kwargs['checklist'] = list(kwargs['checklist'])
+
+        nullable_fields = {'deadline', 'description', 'estimated_hours'}
         for key, value in kwargs.items():
-            if hasattr(task, key) and value is not None:
+            if hasattr(task, key) and (value is not None or key in nullable_fields):
                 setattr(task, key, value)
 
         self.session.commit()
@@ -237,7 +249,7 @@ class TaskRepository(BaseRepository):
             return False
 
         if task.assignees and user_id in task.assignees:
-            task.assignees.remove(user_id)
+            task.assignees = [uid for uid in task.assignees if uid != user_id]
             self.session.commit()
             return True
 

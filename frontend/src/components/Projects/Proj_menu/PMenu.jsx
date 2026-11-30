@@ -1,300 +1,248 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import Header from '../../../ui/Header';
-import { FiCalendar, FiFilter, FiX, FiChevronDown, FiPlus } from 'react-icons/fi';
+import { FiFilter, FiX, FiPlus, FiUsers, FiFolder } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import { fetchProjects } from '../../../store/slices/projects';
+import { normalizeAssetUrl, formatApiError } from '../../../services/api';
 
-export default function PMenu()  {
-    const dispatch = useDispatch();
-    const { projects, isLoading, error } = useSelector(state => state.projects);
-    
-    const [search, setSearch] = useState('');
-    const [filtersOpen, setFiltersOpen] = useState(false);
-    
-    // Фильтры
-    const [statusFilter, setStatusFilter] = useState(''); // active, archived, completed
-    const [selectedThemes, setSelectedThemes] = useState([]);
+const STATUS_META = {
+  active: { label: 'Активный', cls: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' },
+  published: { label: 'Опубликован', cls: 'bg-blue-500/15 text-blue-600 dark:text-blue-400' },
+  archived: { label: 'В архиве', cls: 'bg-gray-500/15 text-gray-500' },
+};
 
-    // Получаем все уникальные темы
-    const allThemes = useMemo(() => {
-        const themes = new Set();
-        projects.forEach(project => {
-            if (project.tags) {
-                project.tags.forEach(tag => themes.add(tag));
-            }
-        });
-        return Array.from(themes);
-    }, [projects]);
+export default function PMenu() {
+  const dispatch = useDispatch();
+  const { projects = [], isLoading, error } = useSelector((state) => state.projects);
 
-    // Debounced search function
-    const debouncedSearch = useCallback(
-        debounce((searchValue) => {
-            const params = {
-                search: searchValue || undefined,
-                status: statusFilter || undefined,
-                tags: selectedThemes.length > 0 ? selectedThemes : undefined,
-                limit: 20,
-                offset: 0
-            };
-            dispatch(fetchProjects(params));
-        }, 500),
-        [dispatch, statusFilter, selectedThemes]
-    );
+  const [search, setSearch] = useState('');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [selectedThemes, setSelectedThemes] = useState([]);
 
-    // Fetch projects on component mount
-    useEffect(() => {
-        dispatch(fetchProjects({ limit: 20, offset: 0 }));
-    }, [dispatch]);
+  const allThemes = useMemo(() => {
+    const set = new Set();
+    projects.forEach((p) => (p.tags || []).forEach((t) => set.add(t)));
+    return Array.from(set);
+  }, [projects]);
 
-    // Handle search with debouncing
-    useEffect(() => {
-        debouncedSearch(search);
-    }, [search, debouncedSearch]);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      dispatch(
+        fetchProjects({
+          search: search.trim() || undefined,
+          status: statusFilter || undefined,
+          tags: selectedThemes.length > 0 ? selectedThemes : undefined,
+          limit: 50,
+          offset: 0,
+        })
+      );
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [dispatch, search, statusFilter, selectedThemes]);
 
-    // Handle filter changes (immediate)
-    useEffect(() => {
-        if (statusFilter !== '' || selectedThemes.length > 0) {
-            const params = {
-                search: search || undefined,
-                status: statusFilter || undefined,
-                tags: selectedThemes.length > 0 ? selectedThemes : undefined,
-                limit: 20,
-                offset: 0
-            };
-            dispatch(fetchProjects(params));
-        }
-    }, [dispatch, statusFilter, selectedThemes, search]);
+  const filteredProjects = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return projects.filter((project) => {
+      const name = (project?.name || '').toLowerCase();
+      const desc = (project?.description || '').toLowerCase();
+      const matchesSearch = !q || name.includes(q) || desc.includes(q);
+      const matchesStatus = !statusFilter || project.status === statusFilter;
+      const matchesThemes =
+        selectedThemes.length === 0 || (project.tags || []).some((tag) => selectedThemes.includes(tag));
+      return matchesSearch && matchesStatus && matchesThemes;
+    });
+  }, [projects, search, statusFilter, selectedThemes]);
 
-    // Helper function for debouncing
-    function debounce(func, wait) {
-        let timeout;
-        return function executedFunction(...args) {
-            const later = () => {
-                clearTimeout(timeout);
-                func(...args);
-            };
-            clearTimeout(timeout);
-            timeout = setTimeout(later, wait);
-        };
-    }
+  const toggleTheme = (theme) => {
+    setSelectedThemes((prev) => (prev.includes(theme) ? prev.filter((t) => t !== theme) : [...prev, theme]));
+  };
 
-    // Фильтрация проектов (только для локальной фильтрации, если нужна)
-    const filteredProjects = useMemo(() => {
-        return projects.filter(project => {
-            // Поиск по названию и описанию (если API не поддерживает поиск)
-            const matchesSearch = search === '' || 
-                project.name.toLowerCase().includes(search.toLowerCase()) ||
-                project.description.toLowerCase().includes(search.toLowerCase());
+  const clearFilters = () => {
+    setStatusFilter('');
+    setSelectedThemes([]);
+    setSearch('');
+  };
 
-            // Фильтр по статусу
-            const matchesStatus = statusFilter === '' || project.status === statusFilter;
+  const activeFiltersCount = [statusFilter !== '', selectedThemes.length > 0, search !== ''].filter(Boolean).length;
 
-            // Фильтр по темам
-            const matchesThemes = selectedThemes.length === 0 || 
-                (project.tags && project.tags.some(tag => selectedThemes.includes(tag)));
+  return (
+    <Header>
+      <div className="max-w-6xl mx-auto space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white">Мои проекты</h1>
+            <p className="text-sm text-gray-500">Управляйте командами и переходите в Workspace Studio</p>
+          </div>
+          <Link
+            to="/projects/create"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold shadow-sm"
+          >
+            <FiPlus /> Создать проект
+          </Link>
+        </div>
 
-            return matchesSearch && matchesStatus && matchesThemes;
-        });
-    }, [projects, search, statusFilter, selectedThemes]);
+        {/* Search & Filters Bar */}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Поиск по названию или описанию..."
+            className="flex-1 px-4 py-2.5 rounded-xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+          />
+          <button
+            onClick={() => setFiltersOpen((v) => !v)}
+            className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 text-sm font-semibold text-gray-700 dark:text-gray-200 hover:border-purple-500 flex items-center justify-center gap-2"
+          >
+            <FiFilter size={15} /> Фильтры
+            {activeFiltersCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-purple-600 text-white text-xs">{activeFiltersCount}</span>
+            )}
+          </button>
+        </div>
 
-    const toggleTheme = (theme) => {
-        setSelectedThemes(prev => 
-            prev.includes(theme) 
-                ? prev.filter(t => t !== theme)
-                : [...prev, theme]
-        );
-    };
-
-    const clearFilters = () => {
-        setStatusFilter('');
-        setSelectedThemes([]);
-        setSearch('');
-    };
-
-    const activeFiltersCount = [
-        statusFilter !== '',
-        selectedThemes.length > 0,
-        search !== ''
-    ].filter(Boolean).length;
-
-    return (
-        <Header>
-            <div className="max-w-6xl mx-auto px-1 sm:px-0">
-                {/* Поисковая строка и кнопки */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
-                    <input 
-                        type="text"
-                        className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl 
-                                    dark:text-white text-black placeholder-gray-500
-                                    focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20
-                                    transition-all duration-300
-                                    backdrop-blur-sm
-                                    min-w-0"
-                        placeholder="Поиск..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
-                    <div className="flex gap-2 flex-shrink-0">
-                        <Link to="/projects/create" className="flex-1 sm:flex-none">
-                            <button className="w-full sm:w-auto px-3 sm:px-4 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors flex items-center justify-center whitespace-nowrap">
-                                <FiPlus className="mr-2 flex-shrink-0" />
-                                <span className="hidden xs:inline">Создать проект</span>
-                                <span className="xs:hidden">Создать</span>
-                            </button>
-                        </Link>
-                        <button 
-                            className="flex-1 sm:flex-none px-3 sm:px-4 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors flex items-center justify-center whitespace-nowrap"
-                            onClick={() => setFiltersOpen(!filtersOpen)}
-                        >
-                            <FiFilter className="mr-2 flex-shrink-0" />
-                            Фильтры
-                            {activeFiltersCount > 0 && (
-                                <span className="ml-2 px-2 py-1 bg-purple-800 rounded-full text-xs">
-                                    {activeFiltersCount}
-                                </span>
-                            )}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Панель фильтров */}
-                {filtersOpen && (
-                    <div className="bg-gray-800/50 border border-gray-700 rounded-xl p-4 mb-4 backdrop-blur-sm">
-                        <div className="flex items-center justify-between mb-4">
-                            <h2 className="text-lg font-bold text-white">Фильтры</h2>
-                            <button 
-                                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors flex items-center"
-                                onClick={clearFilters}
-                            >
-                                <FiX className="mr-2" />
-                                Очистить
-                            </button>
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            {/* Фильтр по статусу */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">
-                                    Статус проекта
-                                </label>
-                                <select 
-                                    className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white focus:outline-none focus:border-purple-500"
-                                    value={statusFilter}
-                                    onChange={(e) => setStatusFilter(e.target.value)}
-                                >
-                                    <option value="">Все статусы</option>
-                                    <option value="active">Активные</option>
-                                    <option value="archived">Архивированные</option>
-                                    <option value="completed">Завершенные</option>
-                                </select>
-                            </div>
-
-                            {/* Фильтр по темам */}
-                            <div>
-                                <label className="block text-sm font-medium text-gray-300 mb-2">
-                                    Темы проекта
-                                </label>
-                                <div className="max-h-32 overflow-y-auto space-y-1">
-                                    {allThemes.map(theme => (
-                                        <label key={theme} className="flex items-center text-gray-300 hover:text-white cursor-pointer">
-                                            <input 
-                                                type="checkbox"
-                                                className="mr-2 rounded border-gray-600 bg-gray-700 text-purple-600 focus:ring-purple-500"
-                                                checked={selectedThemes.includes(theme)}
-                                                onChange={() => toggleTheme(theme)}
-                                            />
-                                            <span className="text-sm">{theme}</span>
-                                        </label>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* Список проектов */}
-                <div className="">
-                    {isLoading ? (
-                        <div className="text-center py-8 text-gray-400">
-                            <p>Загрузка проектов...</p>
-                        </div>
-                    ) : error ? (
-                        <div className="text-center py-8 text-red-400">
-                            <p>Ошибка загрузки проектов</p>
-                            <p className="text-sm mt-2">{typeof error === 'string' ? error : error.detail || 'Попробуйте обновить страницу'}</p>
-                        </div>
-                    ) : filteredProjects.length === 0 ? (
-                        <div className="text-center py-8 text-gray-400">
-                            <p>Проекты не найдены</p>
-                            <p className="text-sm mt-2">Попробуйте изменить фильтры или поисковый запрос</p>
-                        </div>
-                    ) : (
-                        filteredProjects.map((project) => (
-                            <div key={project.id} className="bg-gray-800/30 border border-gray-700 rounded-xl p-4 sm:p-5 hover:border-purple-600/50 hover:shadow-lg hover:shadow-purple-500/10 transition-all duration-300 group">
-                                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                                <div className="flex-1 min-w-0">
-                                    <p className='text-left text-xl sm:text-2xl font-semibold text-white break-words'>
-                                        {project.name}
-                                    </p>
-                                  <p className="text-left text-gray-300 line-clamp-2 break-words mt-2">
-                                        {project.description}
-                                    </p>
-                                    <p className='text-gray-500 text-sm mt-2'>Дата создания: {new Date(project.created_at).toLocaleDateString('ru-RU')}</p>
-                                    <div className="flex flex-wrap gap-2 mt-2">
-                                        {project.tags && project.tags.map((tag, index) => (
-                                            <span 
-                                                key={index}
-                                                className="px-3 py-1 bg-purple-900/40 text-purple-300 rounded-full text-xs sm:text-sm font-medium hover:bg-purple-800/60 hover:text-white transition-all duration-300 cursor-pointer border border-purple-800/50"
-                                            >
-                                                {tag}
-                                            </span>
-                                        ))}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-3 text-sm">
-                                        <span className="text-gray-500">
-                                            Статус: <span className={`font-medium ${
-                                                project.status === 'active' ? 'text-green-400' : 
-                                                project.status === 'completed' ? 'text-blue-400' : 
-                                                'text-gray-400'
-                                            }`}>
-                                                {project.status === 'active' ? 'Активный' : 
-                                                 project.status === 'completed' ? 'Завершенный' : 
-                                                 'Архивированный'}
-                                            </span>
-                                        </span>
-                                        {project.participant_count !== undefined && (
-                                            <span className="text-gray-500">
-                                                Участники: {project.participant_count}
-                                            </span>
-                                        )}
-                                        {project.unread_messages_count > 0 && (
-                                            <span className="px-2 py-1 bg-red-600 text-white rounded-full text-xs">
-                                                {project.unread_messages_count} новых сообщений
-                                            </span>
-                                        )}
-                                    </div>
-                                </div>
-                                <div className="flex sm:flex-col items-center sm:items-end gap-3 flex-shrink-0">
-                                    <Link to={`/projects/${project.id}`}>
-                                        <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors whitespace-nowrap">
-                                            Открыть
-                                        </button>
-                                    </Link>
-                                    {project.avatar_path && (
-                                        <img 
-                                            src={project.avatar_path} 
-                                            alt={project.name}
-                                            className="w-12 h-12 rounded-full object-cover"
-                                        />
-                                    )}
-                                </div>
-                                </div>
-                            </div>
-                        ))
-                    )}
-                </div>
+        {filtersOpen && (
+          <div className="p-5 rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-gray-900 dark:text-white">Фильтры</h2>
+              <button onClick={clearFilters} className="text-xs font-semibold text-purple-600 dark:text-purple-400 flex items-center gap-1">
+                <FiX /> Сбросить
+              </button>
             </div>
-        </Header>
-    )
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1.5">Статус проекта</label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                >
+                  <option value="">Все статусы</option>
+                  <option value="active">Активные</option>
+                  <option value="published">Опубликованные в ленте</option>
+                  <option value="archived">Архивированные</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1.5">Теги</label>
+                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                  {allThemes.length === 0 ? (
+                    <span className="text-xs text-gray-400">Теги появятся из ваших проектов</span>
+                  ) : (
+                    allThemes.map((theme) => (
+                      <button
+                        key={theme}
+                        onClick={() => toggleTheme(theme)}
+                        className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
+                          selectedThemes.includes(theme)
+                            ? 'bg-purple-600 text-white'
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'
+                        }`}
+                      >
+                        #{theme}
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Projects List */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[1, 2, 3, 4].map((i) => (
+              <div key={i} className="h-44 rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 animate-pulse" />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="p-6 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-500 text-center text-sm">
+            {formatApiError(error)}
+          </div>
+        ) : filteredProjects.length === 0 ? (
+          <div className="p-14 text-center rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800">
+            <FiFolder className="mx-auto text-4xl text-purple-500/40 mb-3" />
+            <h3 className="font-bold text-gray-900 dark:text-white mb-1">Проекты не найдены</h3>
+            <p className="text-sm text-gray-500 mb-4">Создайте новый проект или измените фильтры поиска.</p>
+            <Link
+              to="/projects/create"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-purple-600 text-white text-sm font-semibold"
+            >
+              <FiPlus /> Создать проект
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {filteredProjects.map((project) => {
+              const st = STATUS_META[project.status] || STATUS_META.active;
+              const avatar = normalizeAssetUrl(project.avatar_url || project.avatar_path || '');
+              return (
+                <Link
+                  key={project.id}
+                  to={`/projects/${project.id}`}
+                  className="p-5 rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 hover:border-purple-500/60 hover:shadow-lg transition-all flex flex-col justify-between group"
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3 mb-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap mb-1">
+                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${st.cls}`}>
+                            {st.label}
+                          </span>
+                          {project.category && (
+                            <span className="text-[11px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500">
+                              {project.category}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white group-hover:text-purple-500 truncate">
+                          {project.name}
+                        </h3>
+                      </div>
+                      {avatar && (
+                        <img
+                          src={avatar}
+                          alt={project.name}
+                          className="w-12 h-12 rounded-xl object-cover shrink-0 border border-gray-200 dark:border-gray-700"
+                        />
+                      )}
+                    </div>
+
+                    <p className="text-sm text-gray-500 dark:text-gray-400 line-clamp-2 mb-3">
+                      {project.description || 'Описание отсутствует'}
+                    </p>
+
+                    {(project.tags || []).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 mb-3">
+                        {project.tags.slice(0, 5).map((tag, i) => (
+                          <span
+                            key={i}
+                            className="text-[11px] px-2 py-0.5 rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-300"
+                          >
+                            #{tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-gray-500">
+                    <span className="flex items-center gap-1.5">
+                      <FiUsers size={13} /> {project.participant_count ?? project.participants_count ?? 1} участн.
+                    </span>
+                    <span>
+                      {project.created_at ? new Date(project.created_at).toLocaleDateString('ru-RU') : ''}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Header>
+  );
 }

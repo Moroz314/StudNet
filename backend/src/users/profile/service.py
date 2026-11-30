@@ -93,14 +93,12 @@ class ProfileService:
                 profile_dto.avatar_url = await self._get_avatar_url(profile.avatar_file_id)
 
             return profile_dto
+        except HTTPException:
+            raise
         except Exception as e:
             logger.error(f"Error creating profile for user {self.user_id}: {e}")
-            # Удаляем пользователя, если создание профиля не удалось
-            from ...database.repositories.user.auth import UserRepository
-            user_repo = UserRepository(self.session)
-            user_repo.delete_user(self.user_id)
             raise HTTPException(
-                detail="Ошибка при создании профиля. Пользователь удален.",
+                detail="Ошибка при создании профиля.",
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
             )
 
@@ -140,6 +138,9 @@ class ProfileService:
         presence_data = await self.presence_service.get_user_presence_data(user_id)
 
         profile_dto = UserProfile.model_validate(profile, from_attributes=True)
+        # Never expose private GitHub OAuth token to other users!
+        if user_id != self.user_id:
+            profile_dto.github_access_token = None
         profile_dto.presence_data = presence_data
 
         # Добавляем URL аватарки

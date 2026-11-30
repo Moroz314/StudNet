@@ -3,7 +3,6 @@ import { Link, useParams } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import rehypeRaw from 'rehype-raw'
 import Header from '../../ui/Header'
 import {
   createFeedComment,
@@ -46,6 +45,9 @@ export default function FeedProjectDetails() {
   const { projectId } = useParams()
   const dispatch = useDispatch()
   const { selectedProject, commentsByProject, repliesByProject, commentsLoading, detailLoading, detailError } = useSelector((s) => s.feed)
+  const { profile } = useSelector((s) => s.profile)
+  const myUserId = profile?.user_id || profile?.id
+  const githubAccessToken = profile?.github_access_token || null
 
   const [newComment, setNewComment] = useState('')
   const [replyingToId, setReplyingToId] = useState(null)
@@ -138,8 +140,12 @@ export default function FeedProjectDetails() {
       setTextLoading(true)
       setTextContent('')
       try {
-        const token = localStorage.getItem('token')
-        const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+        // Presigned S3/MinIO URLs reject Authorization headers; only attach Bearer for same-API proxy URLs
+        const isPresigned = url.includes('X-Amz-Signature') || url.includes(':9000') || url.includes(':9100')
+        const token = localStorage.getItem('token') || localStorage.getItem('access_token')
+        const res = await fetch(url, {
+          headers: !isPresigned && token ? { Authorization: `Bearer ${token}` } : {},
+        })
         const t = await res.text()
         setTextContent(t)
       } catch {
@@ -160,8 +166,7 @@ export default function FeedProjectDetails() {
     setRepoLoading(true)
     setRepoError('')
     try {
-      const token = localStorage.getItem('github_token')
-      const data = await githubAPI.getRepositoryContents(githubRepo.owner, githubRepo.repo, path, token)
+      const data = await githubAPI.getRepositoryContents(githubRepo.owner, githubRepo.repo, path, githubAccessToken)
       const list = Array.isArray(data) ? data : []
       list.sort((a, b) => {
         if (a.type === b.type) return a.name.localeCompare(b.name)
@@ -175,7 +180,7 @@ export default function FeedProjectDetails() {
     } finally {
       setRepoLoading(false)
     }
-  }, [githubRepo])
+  }, [githubRepo, githubAccessToken])
 
   const openRepoFile = useCallback(async (path) => {
     if (!githubRepo) return
@@ -183,8 +188,7 @@ export default function FeedProjectDetails() {
     setRepoFilePath(path)
     setRepoFileContent('')
     try {
-      const token = localStorage.getItem('github_token')
-      const data = await githubAPI.getFileContent(githubRepo.owner, githubRepo.repo, path, token)
+      const data = await githubAPI.getFileContent(githubRepo.owner, githubRepo.repo, path, githubAccessToken)
       const text = data?.decodedContent || ''
       setRepoFileContent(text)
     } catch {
@@ -192,7 +196,7 @@ export default function FeedProjectDetails() {
     } finally {
       setRepoFileLoading(false)
     }
-  }, [githubRepo])
+  }, [githubRepo, githubAccessToken])
 
   useEffect(() => {
     if (!githubRepo) return
@@ -205,11 +209,10 @@ export default function FeedProjectDetails() {
       setReadmeLoading(true)
       setReadmeContent('')
       try {
-        const token = localStorage.getItem('github_token')
-        const root = await githubAPI.getRepositoryContents(githubRepo.owner, githubRepo.repo, '', token)
+        const root = await githubAPI.getRepositoryContents(githubRepo.owner, githubRepo.repo, '', githubAccessToken)
         const readme = (Array.isArray(root) ? root : []).find((x) => x.type === 'file' && String(x.name).toLowerCase() === 'readme.md')
         if (!readme) return
-        const readmeData = await githubAPI.getFileContent(githubRepo.owner, githubRepo.repo, readme.path, token)
+        const readmeData = await githubAPI.getFileContent(githubRepo.owner, githubRepo.repo, readme.path, githubAccessToken)
         setReadmeContent(readmeData?.decodedContent || '')
       } catch {
         setReadmeContent('')
@@ -218,7 +221,7 @@ export default function FeedProjectDetails() {
       }
     }
     loadReadme()
-  }, [githubRepo])
+  }, [githubRepo, githubAccessToken])
 
   const handleSubscribeChannel = async () => {
     if (!projectChannel?.id) return
@@ -432,7 +435,7 @@ export default function FeedProjectDetails() {
                 <div className="rounded-xl border border-gray-700 bg-gray-900/70 p-4">
                   <h3 className="text-white font-semibold mb-3">README.md</h3>
                   <article className="prose prose-invert max-w-none prose-pre:bg-gray-950 prose-pre:border prose-pre:border-gray-700 prose-code:text-purple-200 prose-a:text-blue-300 hover:prose-a:text-blue-200">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
                       {readmeContent}
                     </ReactMarkdown>
                   </article>
@@ -621,25 +624,29 @@ export default function FeedProjectDetails() {
                       >
                         Ответить
                       </button>
-                      {editingCommentId === comment.id ? (
+                      {String(comment.user?.id ?? comment.user?.user_id ?? comment.user_id) === String(myUserId) && (
                         <>
-                          <button
-                            type="button"
-                            className="text-blue-300"
-                            onClick={async () => {
-                              await dispatch(updateFeedComment({ commentId: comment.id, content: editingText }))
-                              setEditingCommentId(null)
-                              setEditingText('')
-                            }}
-                          >
-                            Сохранить
-                          </button>
-                          <button type="button" className="text-gray-500" onClick={() => { setEditingCommentId(null); setEditingText('') }}>Отмена</button>
+                          {editingCommentId === comment.id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="text-blue-300"
+                                onClick={async () => {
+                                  await dispatch(updateFeedComment({ commentId: comment.id, content: editingText }))
+                                  setEditingCommentId(null)
+                                  setEditingText('')
+                                }}
+                              >
+                                Сохранить
+                              </button>
+                              <button type="button" className="text-gray-500" onClick={() => { setEditingCommentId(null); setEditingText('') }}>Отмена</button>
+                            </>
+                          ) : (
+                            <button type="button" className="text-blue-300" onClick={() => { setEditingCommentId(comment.id); setEditingText(comment.content || '') }}>Изменить</button>
+                          )}
+                          <button type="button" className="text-red-400" onClick={() => dispatch(deleteFeedComment(comment.id))}>Удалить</button>
                         </>
-                      ) : (
-                        <button type="button" className="text-blue-300" onClick={() => { setEditingCommentId(comment.id); setEditingText(comment.content || '') }}>Изменить</button>
                       )}
-                      <button type="button" className="text-red-400" onClick={() => dispatch(deleteFeedComment(comment.id))}>Удалить</button>
                     </div>
 
                     {rc > 0 && (
@@ -674,7 +681,9 @@ export default function FeedProjectDetails() {
                                     ❤ {r.likes_count || 0}
                                   </button>
                                   <button type="button" className="text-blue-300" onClick={() => setReplyingToId(comment.id)}>Ответить</button>
-                                  <button type="button" className="text-red-400" onClick={() => dispatch(deleteFeedComment(r.id))}>Удалить</button>
+                                  {String(r.user?.id ?? r.user?.user_id ?? r.user_id) === String(myUserId) && (
+                                    <button type="button" className="text-red-400" onClick={() => dispatch(deleteFeedComment(r.id))}>Удалить</button>
+                                  )}
                                 </div>
                               </div>
                             ))}

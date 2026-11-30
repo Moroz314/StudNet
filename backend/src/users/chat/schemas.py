@@ -10,6 +10,7 @@ class MessageType(str, Enum):
     MEDIA = "media"
     REPLY = "reply"
     FORWARD = "forward"
+    VOICE = "voice"
 
 
 class ChatRoomType(str, Enum):
@@ -39,8 +40,8 @@ class MessageEdit(BaseModel):
 
 
 class MessageReadBy(BaseModel):
-    username: str
-    avatar: str
+    username: Optional[str] = None
+    avatar: Optional[str] = None
     read_at: datetime
 
     class Config:
@@ -97,6 +98,11 @@ class MessageDTO(BaseModel):
     media_urls: Optional[List[Dict[str, Any]]] = None
     likes_count: int = Field(default=0, description="Количество лайков")
     is_liked_by_user: bool = Field(default=False, description="Лайкнул ли текущий пользователь")
+    reactions: Dict[str, List[int]] = Field(default_factory=dict, description="Эмодзи-реакции {emoji: [user_ids]}")
+    is_pinned: bool = False
+    pinned_at: Optional[datetime] = None
+    pinned_by: Optional[int] = None
+    voice_duration: Optional[int] = None
 
     # Поля для ответов
     reply_to_message_id: Optional[int] = None
@@ -149,6 +155,19 @@ class ChatCreate(BaseModel):
     members: Optional[list[int]] = None
 
 
+class ChatUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    description: Optional[str] = None
+
+
+class ReactionToggleRequest(BaseModel):
+    emoji: str = Field(..., min_length=1, max_length=16)
+
+
+class ParticipantRoleUpdate(BaseModel):
+    role: UserRole
+
+
 class ChatDTO(BaseModel):
     id: UUID
     name: str
@@ -156,8 +175,17 @@ class ChatDTO(BaseModel):
     created_by: int
     created_at: datetime
     updated_at: datetime
+    description: Optional[str] = None
+    project_id: Optional[UUID] = None
+    other_user_id: Optional[int] = None
+    avatar_url: Optional[str] = None
+    is_online: bool = False
+    last_seen: Optional[datetime] = None
     last_message: Optional[str] = None
     last_message_time: Optional[datetime] = None
+    last_message_sender_id: Optional[int] = None
+    last_message_type: Optional[str] = None
+    last_message_is_read: bool = False
     unread_count: int = 0
     participants_count: int = 0
 
@@ -172,7 +200,10 @@ class ChatParticipantDTO(BaseModel):
     role: UserRole
     joined_at: datetime
     username: Optional[str] = None
+    name: Optional[str] = None
+    lastname: Optional[str] = None
     avatar_url: Optional[str] = None
+    is_online: bool = False
 
     class Config:
         from_attributes = True

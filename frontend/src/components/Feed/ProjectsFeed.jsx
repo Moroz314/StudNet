@@ -22,6 +22,7 @@ export default function ProjectsFeed() {
   const [tab, setTab] = useState('all')
   const [category, setCategory] = useState('')
   const [search, setSearch] = useState('')
+  const [selectedCreator, setSelectedCreator] = useState(null)
 
   useEffect(() => {
     dispatch(fetchFeedCategories())
@@ -131,12 +132,33 @@ export default function ProjectsFeed() {
             </div>
           </div>
 
+          {selectedCreator && (
+            <div className="flex items-center justify-between px-4 py-2 rounded-xl bg-purple-600/15 border border-purple-500/30 text-sm text-purple-300">
+              <span>Проекты пользователя: <strong>{selectedCreator.name} {selectedCreator.lastname}</strong> (@{selectedCreator.username})</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedCreator(null)
+                  dispatch(fetchFeed({ limit: 20, offset: 0, category: category || undefined }))
+                }}
+                className="text-xs underline hover:text-white"
+              >
+                Сбросить фильтр
+              </button>
+            </div>
+          )}
+
           {isLoading ? (
             <div className="text-gray-400">Загрузка ленты...</div>
+          ) : filteredItems.length === 0 ? (
+            <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-10 text-center text-gray-400">
+              <p className="text-base font-semibold text-white mb-1">Проектов пока нет</p>
+              <p className="text-sm">Попробуйте сменить категорию или поисковый запрос.</p>
+            </div>
           ) : (
             <div className="space-y-4">
               {filteredItems.map((project) => (
-                <div key={project.id} className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
+                <div key={project.id} className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 hover:border-purple-500/40 transition-colors">
                   <div className="flex flex-col sm:flex-row items-start sm:items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <h3 className="text-white text-lg sm:text-xl font-bold break-words">{project.name}</h3>
@@ -149,11 +171,11 @@ export default function ProjectsFeed() {
                       <p className="text-xs text-gray-500 mt-3">
                         Автор: {project.creator?.username || `${project.creator?.name || ''} ${project.creator?.lastname || ''}`.trim() || 'unknown'}
                       </p>
-                      <p className="text-xs text-gray-500 mt-3">
-                        Категоря: {project.category || ''}
+                      <p className="text-xs text-gray-500 mt-1">
+                        Категория: {project.category || 'Не указана'}
                       </p>
                     </div>
-                    <Link to={`/feed/projects/${project.project_id || project.id}`} className="px-3 py-2 rounded-lg bg-gray-800 text-gray-200 hover:bg-gray-700 text-sm whitespace-nowrap flex-shrink-0">
+                    <Link to={`/feed/projects/${project.project_id || project.id}`} className="px-3 py-2 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-sm whitespace-nowrap flex-shrink-0">
                       Подробнее
                     </Link>
                   </div>
@@ -161,9 +183,11 @@ export default function ProjectsFeed() {
                     <button
                       type="button"
                       onClick={() => dispatch(toggleFeedProjectLike({ projectId: project.id, shouldLike: !project.is_liked_by_user }))}
-                      className="inline-flex items-center gap-2 text-sm text-gray-300 hover:text-pink-400"
+                      className={`inline-flex items-center gap-2 text-sm transition-colors ${
+                        project.is_liked_by_user ? 'text-pink-500 font-semibold' : 'text-gray-300 hover:text-pink-400'
+                      }`}
                     >
-                      <FiHeart /> {project.likes_count || 0}
+                      <FiHeart className={project.is_liked_by_user ? 'fill-pink-500' : ''} /> {project.likes_count || 0}
                     </button>
                     <span className="text-xs text-gray-500">Откройте проект для полного просмотра</span>
                   </div>
@@ -179,15 +203,22 @@ export default function ProjectsFeed() {
             {usersLoading ? <p className="text-gray-400 text-sm">Поиск...</p> : (
               <div className="space-y-2 max-h-56 overflow-y-auto">
                 {users.map((u) => (
-                  <button
-                    key={u.user_id}
-                    type="button"
-                    onClick={() => dispatch(fetchCreatorFeed({ userId: u.user_id, limit: 20, offset: 0 }))}
-                    className="w-full text-left p-2 rounded-lg hover:bg-gray-800"
-                  >
-                    <p className="text-gray-100 text-sm">{u.name} {u.lastname}</p>
-                    <p className="text-gray-400 text-xs">@{u.username}</p>
-                  </button>
+                  <div key={u.user_id} className="flex items-center justify-between gap-2 p-2 rounded-lg hover:bg-gray-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCreator(u)
+                        dispatch(fetchCreatorFeed({ userId: u.user_id, limit: 20, offset: 0 }))
+                      }}
+                      className="flex-1 text-left min-w-0"
+                    >
+                      <p className="text-gray-100 text-sm truncate">{u.name} {u.lastname}</p>
+                      <p className="text-gray-400 text-xs truncate">@{u.username}</p>
+                    </button>
+                    <Link to={`/user_profile/${u.user_id}`} className="text-xs text-purple-400 hover:underline shrink-0">
+                      Профиль
+                    </Link>
+                  </div>
                 ))}
                 {users.length === 0 && <p className="text-gray-500 text-sm">Введите минимум 2 символа.</p>}
               </div>

@@ -149,9 +149,13 @@ class TaskService:
                 description=task_data.description,
                 task_type=task_data.task_type.value,
                 priority=task_data.priority.value,
+                status=task_data.status.value if task_data.status else None,
                 deadline=task_data.deadline,
                 estimated_hours=task_data.estimated_hours,
-                assignees=task_data.assignees
+                assignees=task_data.assignees,
+                position=task_data.position,
+                tags=task_data.tags,
+                checklist=task_data.checklist,
             )
 
             return await self.get_task_by_id(project_id, workspace_id, task.id, user_id)

@@ -101,14 +101,27 @@ class FeedRepository(BaseRepository):
     def _apply_filters(stmt, filters: UserFeedFilter):
         conditions = []
 
-        if filters.name:
-            conditions.append(UserProfile.name.ilike(f"%{filters.name}%"))
+        # If same search string passed to name/lastname/username, match ANY of them (OR)
+        if filters.name and filters.lastname and filters.username and (
+            filters.name == filters.lastname == filters.username
+        ):
+            term = f"%{filters.name}%"
+            conditions.append(
+                or_(
+                    UserProfile.name.ilike(term),
+                    UserProfile.lastname.ilike(term),
+                    UserProfile.username.ilike(term),
+                )
+            )
+        else:
+            if filters.name:
+                conditions.append(UserProfile.name.ilike(f"%{filters.name}%"))
 
-        if filters.lastname:
-            conditions.append(UserProfile.lastname.ilike(f"%{filters.lastname}%"))
+            if filters.lastname:
+                conditions.append(UserProfile.lastname.ilike(f"%{filters.lastname}%"))
 
-        if filters.username:
-            conditions.append(UserProfile.username.ilike(f"%{filters.username}%"))
+            if filters.username:
+                conditions.append(UserProfile.username.ilike(f"%{filters.username}%"))
 
         if filters.university:
             conditions.append(UserProfile.university.ilike(f"%{filters.university}%"))
@@ -127,13 +140,11 @@ class FeedRepository(BaseRepository):
 
         if filters.interests:
             # Фильтр по интересам (хотя бы один совпадает)
-            for interest in filters.interests:
-                conditions.append(UserProfile.interests.any(interest))
+            conditions.append(or_(*[UserProfile.interests.any(i) for i in filters.interests]))
 
         if filters.skills:
             # Фильтр по навыкам (хотя бы один совпадает)
-            for skill in filters.skills:
-                conditions.append(UserProfile.skills.any(skill))
+            conditions.append(or_(*[UserProfile.skills.any(s) for s in filters.skills]))
 
         if conditions:
             stmt = stmt.where(and_(*conditions))

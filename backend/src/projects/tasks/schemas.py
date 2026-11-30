@@ -1,7 +1,7 @@
-from pydantic import BaseModel, Field, field_validator, ConfigDict
+from pydantic import BaseModel, Field, field_validator, model_validator, ConfigDict
 from typing import Optional, List, Dict, Any
 from uuid import UUID
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from enum import Enum
 
 
@@ -35,11 +35,15 @@ class TaskAssigneesUpdate(BaseModel):
 class TaskCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
     description: Optional[str] = None
-    task_type: TaskType
+    task_type: TaskType = TaskType.TASK
     priority: TaskPriority = TaskPriority.MEDIUM
+    status: Optional[TaskStatus] = None
     deadline: Optional[datetime] = None
     estimated_hours: Optional[int] = Field(None, ge=0)
     assignees: Optional[List[int]] = Field(None, description="Список пользователей, кто может работать с задачей")
+    position: int = 0
+    tags: Optional[List[str]] = Field(default_factory=list)
+    checklist: Optional[List[Dict[str, Any]]] = Field(default_factory=list)
 
     @field_validator('deadline')
     @classmethod
@@ -60,6 +64,9 @@ class TaskUpdate(BaseModel):
     estimated_hours: Optional[int] = Field(None, ge=0)
     actual_hours: Optional[int] = Field(None, ge=0)
     assignees: Optional[List[int]] = Field(None, description="Список пользователей, кто может работать с задачей")
+    position: Optional[int] = None
+    tags: Optional[List[str]] = None
+    checklist: Optional[List[Dict[str, Any]]] = None
 
     @field_validator('deadline')
     @classmethod
@@ -100,6 +107,13 @@ class TaskCommentResponse(BaseModel):
     is_edited: bool
 
 
+def _is_deadline_overdue(deadline: Optional[datetime], status_val: TaskStatus) -> bool:
+    if not deadline or status_val in (TaskStatus.DONE, TaskStatus.CANCELLED):
+        return False
+    dl = deadline if deadline.tzinfo is not None else deadline.replace(tzinfo=timezone.utc)
+    return dl < datetime.now(timezone.utc)
+
+
 class TaskResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -107,29 +121,36 @@ class TaskResponse(BaseModel):
     workspace_id: UUID
     created_by: int
     title: str
-    description: Optional[str]
+    description: Optional[str] = None
     task_type: TaskType
     priority: TaskPriority
     status: TaskStatus
-    deadline: Optional[datetime]
-    estimated_hours: Optional[int]
-    actual_hours: int
-    assignees: List[int] = []
-    comments: List[TaskCommentResponse] = []
+    deadline: Optional[datetime] = None
+    estimated_hours: Optional[int] = None
+    actual_hours: int = 0
+    assignees: List[int] = Field(default_factory=list)
+    position: int = 0
+    tags: List[str] = Field(default_factory=list)
+    checklist: List[Dict[str, Any]] = Field(default_factory=list)
+    comments: List[TaskCommentResponse] = Field(default_factory=list)
     created_at: datetime
     updated_at: datetime
     is_overdue: bool = False
 
-    @field_validator('is_overdue', mode='before')
+    @field_validator('assignees', 'tags', 'checklist', mode='before')
     @classmethod
-    def calculate_overdue(cls, v, info):
-        values = info.data
-        if 'deadline' in values and values['deadline']:
-            return (
-                    values['deadline'] < datetime.now() and
-                    values['status'] not in [TaskStatus.DONE, TaskStatus.CANCELLED]
-            )
-        return False
+    def default_empty_list(cls, v):
+        return v if v is not None else []
+
+    @field_validator('position', 'actual_hours', mode='before')
+    @classmethod
+    def default_zero_int(cls, v):
+        return v if v is not None else 0
+
+    @model_validator(mode='after')
+    def compute_overdue(self):
+        self.is_overdue = _is_deadline_overdue(self.deadline, self.status)
+        return self
 
 
 class TaskListResponse(BaseModel):
@@ -137,17 +158,38 @@ class TaskListResponse(BaseModel):
 
     id: UUID
     workspace_id: UUID
+    created_by: Optional[int] = None
     title: str
+    description: Optional[str] = None
     task_type: TaskType
     priority: TaskPriority
     status: TaskStatus
-    deadline: Optional[datetime]
-    estimated_hours: Optional[int]
-    actual_hours: int
-    assignees: List[int] = []
+    deadline: Optional[datetime] = None
+    estimated_hours: Optional[int] = None
+    actual_hours: int = 0
+    assignees: List[int] = Field(default_factory=list)
+    position: int = 0
+    tags: List[str] = Field(default_factory=list)
+    checklist: List[Dict[str, Any]] = Field(default_factory=list)
+    comments_count: int = 0
     created_at: datetime
     updated_at: datetime
     is_overdue: bool = False
+
+    @field_validator('assignees', 'tags', 'checklist', mode='before')
+    @classmethod
+    def default_empty_list(cls, v):
+        return v if v is not None else []
+
+    @field_validator('position', 'actual_hours', 'comments_count', mode='before')
+    @classmethod
+    def default_zero_int(cls, v):
+        return v if v is not None else 0
+
+    @model_validator(mode='after')
+    def compute_overdue(self):
+        self.is_overdue = _is_deadline_overdue(self.deadline, self.status)
+        return self
 
 
 class TaskStatisticResponse(BaseModel):

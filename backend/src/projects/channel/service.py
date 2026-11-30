@@ -353,24 +353,24 @@ class ChannelService:
                 detail="Only project owner can delete channel"
             )
 
+        # Забираем подписчиков ДО удаления канала (каскад удалит ChatParticipant)
+        subscribers = self.chat_repo.get_channel_subscribers(channel_id)
+        subscriber_ids = [sub.user_id for sub in subscribers]
+        project_id_str = str(channel.project_id)
+
         success = self.chat_repo.delete_channel(channel_id)
 
         if success:
-            # Уведомляем подписчиков об удалении канала
-            subscribers = self.chat_repo.get_channel_subscribers(channel_id)
             ws_message = {
                 "event": "channel_deleted",
                 "data": {
                     "channel_id": str(channel_id),
-                    "project_id": str(channel.project_id),
+                    "project_id": project_id_str,
                     "deleted_by": user_id,
                     "timestamp": datetime.now(UTC).isoformat()
                 }
             }
-            await connection_manager.send_to_chat(
-                [sub.user_id for sub in subscribers],
-                ws_message
-            )
+            await connection_manager.send_to_chat(subscriber_ids, ws_message)
 
         return success
 

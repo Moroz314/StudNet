@@ -1,344 +1,277 @@
 class WebSocketService {
   constructor() {
-    this.socket = null
-    this.reconnectAttempts = 0
-    this.maxReconnectAttempts = 5
-    this.reconnectInterval = 3000
-    this.reconnectDelayMultiplier = 1.5
-    const defaultHost = (typeof window !== 'undefined' && window.location && window.location.hostname)
-      ? window.location.hostname
-      : '136.234.4.160';
-    const defaultProto = (typeof window !== 'undefined' && window.location && window.location.protocol === 'https:')
-      ? 'wss:'
-      : 'ws:';
+    this.socket = null;
+    this.eventCallbacks = {};
+    this.reconnectAttempts = 0;
+    this.maxReconnectAttempts = 12;
+    this.reconnectInterval = 2000;
+    this.reconnectDelayMultiplier = 1.5;
+    this.maxReconnectDelay = 30000;
+
+    const defaultHost =
+      typeof window !== 'undefined' && window.location && window.location.hostname
+        ? window.location.hostname
+        : '136.234.4.160';
+    const defaultProto =
+      typeof window !== 'undefined' && window.location && window.location.protocol === 'https:'
+        ? 'wss:'
+        : 'ws:';
+
     this.baseURL = import.meta.env.VITE_WS_URL || `${defaultProto}//${defaultHost}:8000`;
-    this.isManuallyDisconnecting = false
-    this.currentUserId = null // Храним текущего пользователя
-    this.lastConnectTime = 0
-    this.minConnectInterval = 5000 // Увеличенный минимальный интервал
+    this.isManuallyDisconnecting = false;
+    this.currentUserId = null;
 
-    this._pendingConnectTimer = null
-    this._reconnectTimer = null
-
-    this.heartbeatIntervalMs = 25000
-    this.pongTimeoutMs = 65000
-    this._heartbeatTimer = null
-    this._pongWatchTimer = null
-    this._lastPongAt = 0
+    this._reconnectTimer = null;
+    this._heartbeatTimer = null;
+    this._pongWatchTimer = null;
+    this._lastPongAt = 0;
+    this.heartbeatIntervalMs = 25000;
+    this.pongTimeoutMs = 70000;
   }
 
   _clearTimers() {
-    if (this._pendingConnectTimer) {
-      clearTimeout(this._pendingConnectTimer)
-      this._pendingConnectTimer = null
-    }
     if (this._reconnectTimer) {
-      clearTimeout(this._reconnectTimer)
-      this._reconnectTimer = null
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
     }
     if (this._heartbeatTimer) {
-      clearInterval(this._heartbeatTimer)
-      this._heartbeatTimer = null
+      clearInterval(this._heartbeatTimer);
+      this._heartbeatTimer = null;
     }
     if (this._pongWatchTimer) {
-      clearInterval(this._pongWatchTimer)
-      this._pongWatchTimer = null
+      clearInterval(this._pongWatchTimer);
+      this._pongWatchTimer = null;
     }
   }
 
   _startHeartbeat() {
-    this._lastPongAt = Date.now()
-
+    this._lastPongAt = Date.now();
     this._heartbeatTimer = setInterval(() => {
-      // браузерные ping/pong фреймы недоступны, делаем app-level ping
-      this.send('ping', { ts: Date.now() })
-    }, this.heartbeatIntervalMs)
+      if (this.isConnected()) {
+        this.send('ping', { ts: Date.now() });
+      }
+    }, this.heartbeatIntervalMs);
 
     this._pongWatchTimer = setInterval(() => {
-      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return
-      const age = Date.now() - this._lastPongAt
+      if (!this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+      const age = Date.now() - this._lastPongAt;
       if (age > this.pongTimeoutMs) {
-        console.warn('⚠️ WebSocket heartbeat timeout, closing socket', { age })
         try {
-          this.socket.close(4001, 'Heartbeat timeout')
-        } catch (e) {
+          // Use 4008 (timeout), NOT 4001 (auth error)
+          this.socket.close(4008, 'Heartbeat timeout');
+        } catch {
           // ignore
         }
       }
-    }, Math.max(5000, Math.floor(this.heartbeatIntervalMs / 2)))
+    }, 10000);
   }
 
+  connect(userId, { resetAttempts = false } = {}) {
+    if (!userId) return;
 
-connect(userId) {
-    if (!userId) {
-      console.error(' User ID is required for WebSocket connection')
-      return
+    const token = localStorage.getItem('token') || localStorage.getItem('access_token');
+    if (!token) return;
+
+    if (resetAttempts) {
+      this.reconnectAttempts = 0;
     }
 
-    const token = localStorage.getItem('token') ||
-                  localStorage.getItem('access_token')
+    // If switching users, close previous socket cleanly WITHOUT clearing listeners
+    if (this.currentUserId && String(this.currentUserId) !== String(userId) && this.socket) {
+      this._closeCurrentSocketSilently();
+    }
 
-    if (!token) {
-      console.error('❌ No token found for WebSocket connection')
-      return
+    // Already connected or connecting for this user
+    if (
+      String(this.currentUserId) === String(userId) &&
+      this.socket &&
+      (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
     }
-    
-    // ПРОВЕРКА: Если уже подключаемся для этого пользователя - выходим
-    if (this.currentUserId === userId && 
-      this.socket && 
-      (this.socket.readyState === WebSocket.OPEN || 
-       this.socket.readyState === WebSocket.CONNECTING)) {
-      console.log(' WebSocket: Already connected/connecting for this user')
-      return
-    }
-    
-    const now = Date.now()
-    const timeSinceLastConnect = now - this.lastConnectTime
-    
-    // Увеличиваем интервал и делаем проверку более строгой
-    if (timeSinceLastConnect < this.minConnectInterval && this.lastConnectTime > 0) {
-      const waitTime = this.minConnectInterval - timeSinceLastConnect
-      console.log(` WebSocket: Too many connection attempts, waiting ${waitTime}ms...`)
-      if (this._pendingConnectTimer) clearTimeout(this._pendingConnectTimer)
-      this._pendingConnectTimer = setTimeout(() => this.connect(userId), waitTime)
-      return
-    }
-    
-    this.lastConnectTime = now
-  
-    // Сохраняем ID пользователя
-    this.currentUserId = userId
-    
-    // Если уже подключаемся - выходим
-    if (this.socket && this.socket.readyState === WebSocket.CONNECTING) {
-      console.log('⏳ WebSocket is already connecting, skipping...')
-      return
-    }
-    
-    // Если уже подключены - проверяем, тот же ли пользователь
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      console.log('✅ WebSocket already connected')
-      return
-    }
-    
-    console.log('🔧 WebSocketService: Connecting for user', userId)
-    
+
+    this._clearTimers();
+    this.currentUserId = userId;
+    this.isManuallyDisconnecting = false;
+
     try {
-      this.isManuallyDisconnecting = false
-      const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : 'unknown'
-      const wsUrl = `${this.baseURL}/ws?token=${encodeURIComponent(token)}&user_agent=${encodeURIComponent(ua)}`
-      
-      this.socket = new WebSocket(wsUrl)
-      
-      this.socket.onopen = () => {
-        console.log('✅ WebSocket connected successfully for user', userId)
-        this.reconnectAttempts = 0
-        this.lastConnectTime = 0 // Сбрасываем время для будущих подключений
-        this._clearTimers()
-        this._startHeartbeat()
-        this.emit('connected', { userId })
-      }
-      
-      this.socket.onmessage = (event) => {
+      const ua = typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : 'web';
+      const wsUrl = `${this.baseURL}/ws?token=${encodeURIComponent(token)}&user_agent=${encodeURIComponent(ua)}`;
+      const ws = new WebSocket(wsUrl);
+      this.socket = ws;
+
+      ws.onopen = () => {
+        if (this.socket !== ws) return;
+        this.reconnectAttempts = 0;
+        this._clearTimers();
+        this._startHeartbeat();
+        this.emit('connected', { userId });
+      };
+
+      ws.onmessage = (event) => {
+        if (this.socket !== ws) return;
         try {
-          const message = JSON.parse(event.data)
-          console.log('📨 WebSocket received:', message)
+          const message = JSON.parse(event.data);
+          this._lastPongAt = Date.now();
+          if (message?.event === 'pong') return;
 
-          if (message?.event === 'pong') {
-            this._lastPongAt = Date.now()
+          if (message?.event) {
+            this.emit(message.event, message.data);
+          } else if (message?.type) {
+            // Backend relationship/friend notifications use {"type": "friend_notification", ...}
+            this.emit(message.type, message);
           }
-          
-          if (message.event) {
-            this.emit(message.event, message.data || message)
-          } else if (message.type) {
-            this.emit(message.type, message)
-          } else {
-            this.emit('message', message)
-          }
-        } catch (error) {
-          console.error('❌ Error parsing WebSocket message:', error)
+        } catch (err) {
+          console.error('WS parse error:', err);
         }
-      }
-      
-      this.socket.onclose = (event) => {
-        console.log('🔌 WebSocket closed:', {
-          code: event.code,
-          reason: event.reason,
-          wasClean: event.wasClean,
-          currentUserId: this.currentUserId
-        })
+      };
 
-        this._clearTimers()
-        
-        this.emit('disconnected', event)
-        
-        // Автоматическое переподключение
-        if (!this.isManuallyDisconnecting && 
-            this.reconnectAttempts < this.maxReconnectAttempts &&
-            this.currentUserId) { // 🔥 Проверяем что пользователь еще существует
-          
-          this.reconnectAttempts++
+      ws.onclose = (event) => {
+        if (this.socket !== ws) return;
+        this._clearTimers();
+        this.socket = null;
+        this.emit('disconnected', { code: event.code, reason: event.reason });
+
+        // Stop reconnecting on manual disconnect or explicit auth failures (4000/4001)
+        if (this.isManuallyDisconnecting || event.code === 4000 || event.code === 4001 || event.code === 1000) {
+          return;
+        }
+
+        if (this.reconnectAttempts < this.maxReconnectAttempts) {
+          this.reconnectAttempts += 1;
           const delay = Math.min(
-            this.reconnectInterval * Math.pow(this.reconnectDelayMultiplier, this.reconnectAttempts - 1),
-            30000
-          )
-          
-          console.log(`🔄 Reconnect attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${delay}ms`)
-          
-          if (this._reconnectTimer) clearTimeout(this._reconnectTimer)
+            this.maxReconnectDelay,
+            Math.round(this.reconnectInterval * Math.pow(this.reconnectDelayMultiplier, this.reconnectAttempts - 1))
+          );
           this._reconnectTimer = setTimeout(() => {
-            this.connect(this.currentUserId) // 🔥 Используем сохраненного пользователя
-          }, delay)
+            if (!this.isManuallyDisconnecting && this.currentUserId) {
+              this.connect(this.currentUserId);
+            }
+          }, delay);
+        } else {
+          this.emit('reconnect_failed', { attempts: this.reconnectAttempts });
         }
-      }
-      
-      this.socket.onerror = (error) => {
-        console.error('❌ WebSocket error:', error)
-        this.emit('error', error)
-      }
-      
-    } catch (error) {
-      console.error('❌ WebSocket connection failed:', error)
+      };
+
+      ws.onerror = () => {
+        // onclose will handle cleanup and backoff reconnect
+      };
+    } catch (err) {
+      console.error('Failed to create WebSocket:', err);
     }
   }
 
-  handleReconnect(userId) {
-    if (this.reconnectAttempts < this.maxReconnectAttempts) {
-      this.reconnectAttempts++
-      
-      // Exponential backoff
-      const delay = Math.min(
-        this.reconnectInterval * Math.pow(this.reconnectDelayMultiplier, this.reconnectAttempts - 1),
-        30000 // Максимум 30 секунд
-      )
-      
-      console.log(`🔄 Reconnect attempt ${this.reconnectAttempts}/${this.maxReconnectAttempts} in ${delay}ms`)
-      
-      setTimeout(() => {
-        this.connect(userId)
-      }, delay)
-    } else {
-      console.error('❌ Max reconnection attempts reached')
-      this.emit('reconnect_failed', { userId, attempts: this.reconnectAttempts })
+  _closeCurrentSocketSilently() {
+    this._clearTimers();
+    const oldSocket = this.socket;
+    this.socket = null;
+    if (oldSocket) {
+      oldSocket.onopen = null;
+      oldSocket.onmessage = null;
+      oldSocket.onclose = null;
+      oldSocket.onerror = null;
+      try {
+        if (oldSocket.readyState === WebSocket.OPEN || oldSocket.readyState === WebSocket.CONNECTING) {
+          oldSocket.close(1000, 'Switching user');
+        }
+      } catch {
+        // ignore
+      }
     }
   }
 
-  send(event, data) {
+  disconnect() {
+    this.isManuallyDisconnecting = true;
+    this.currentUserId = null;
+    this.reconnectAttempts = 0;
+    this._closeCurrentSocketSilently();
+    // NEVER wipe this.eventCallbacks here — listeners are managed via on()/off()
+    this.emit('disconnected', { code: 1000, reason: 'Client disconnect' });
+  }
+
+  send(event, data = {}) {
     if (this.socket && this.socket.readyState === WebSocket.OPEN) {
       try {
-        const message = JSON.stringify({ event, data })
-        this.socket.send(message)
-        return true
-      } catch (error) {
-        console.error('❌ Error sending WebSocket message:', error)
-        return false
+        this.socket.send(JSON.stringify({ event, data }));
+        return true;
+      } catch {
+        return false;
       }
-    } else {
-      console.warn('⚠️ WebSocket not ready. State:', this.socket?.readyState)
-      return false
     }
+    return false;
   }
 
-  startTyping(chatId) {
-    return this.send('user_typing', { chat_id: chatId })
+  sendTyping(chatId) {
+    return this.send('user_typing', { chat_id: String(chatId) });
   }
 
-  stopTyping(chatId) {
-    return this.send('user_stop_typing', { chat_id: chatId })
+  sendStopTyping(chatId) {
+    return this.send('user_stop_typing', { chat_id: String(chatId) });
   }
 
   markMessageAsRead(messageId, chatId) {
-    return this.send('message_read', { message_id: messageId, chat_id: chatId })
+    return this.send('message_read', { message_id: Number(messageId), chat_id: String(chatId) });
   }
 
-  markChatAsRead(chatId, messageIds = [], markAll = false) {
+  markChatAsRead(chatId, messageIds = [], markAll = true) {
     return this.send('messages_read', {
-      chat_id: chatId,
+      chat_id: String(chatId),
       messages_read: messageIds,
-      mark_all: markAll
-    })
+      mark_all: markAll,
+    });
+  }
+
+  likeMessage(messageId, chatId) {
+    return this.send('like_message', { message_id: Number(messageId), chat_id: String(chatId) });
+  }
+
+  unlikeMessage(messageId, chatId) {
+    return this.send('unlike_message', { message_id: Number(messageId), chat_id: String(chatId) });
+  }
+
+  reactMessage(messageId, chatId, emoji) {
+    return this.send('react_message', {
+      message_id: Number(messageId),
+      chat_id: String(chatId),
+      emoji,
+    });
   }
 
   getPresence(userId) {
-    return this.send('get_presence', { user_id: userId })
+    return this.send('get_presence', { user_id: Number(userId) });
   }
 
-  // Управление событиями
   on(event, callback) {
     if (!this.eventCallbacks[event]) {
-      this.eventCallbacks[event] = []
+      this.eventCallbacks[event] = [];
     }
-    this.eventCallbacks[event].push(callback)
+    if (!this.eventCallbacks[event].includes(callback)) {
+      this.eventCallbacks[event].push(callback);
+    }
+    return () => this.off(event, callback);
   }
 
   off(event, callback) {
-    if (this.eventCallbacks[event]) {
-      this.eventCallbacks[event] = this.eventCallbacks[event].filter(cb => cb !== callback)
-    }
+    if (!this.eventCallbacks[event]) return;
+    this.eventCallbacks[event] = this.eventCallbacks[event].filter((cb) => cb !== callback);
   }
 
   emit(event, data) {
-    if (this.eventCallbacks[event]) {
-      this.eventCallbacks[event].forEach(callback => callback(data))
-    }
-  }
-
-  // Отключение
-disconnect() {
-    console.log(' WebSocketService: Manual disconnect requested')
-    
-    this.isManuallyDisconnecting = true
-    this.currentUserId = null // Сбрасываем пользователя
-    this.reconnectAttempts = 0
-    this.lastConnectTime = 0 // Сбрасываем время подключения
-    this._clearTimers()
-    
-    if (this.socket) {
+    const callbacks = this.eventCallbacks[event];
+    if (!callbacks || callbacks.length === 0) return;
+    // Iterate snapshot so unsubscribe inside callback is safe
+    [...callbacks].forEach((cb) => {
       try {
-        // Сохраняем ссылку на обработчик onclose
-        const existingOnClose = this.socket.onclose
-        
-        // Устанавливаем временный обработчик
-        this.socket.onclose = (event) => {
-          console.log(' WebSocket closed during manual disconnect')
-          if (existingOnClose) {
-            existingOnClose.call(this.socket, event)
-          }
-        }
-        
-        // Закрываем соединение
-        if (this.socket.readyState === WebSocket.OPEN) {
-          this.socket.close(1000, 'Client disconnected')
-        } else if (this.socket.readyState === WebSocket.CONNECTING) {
-          this.socket.close()
-        }
-        
-      } catch (error) {
-        console.error(' Error during WebSocket disconnect:', error)
-      } finally {
-        // Даем время на закрытие перед очисткой
-        setTimeout(() => {
-          this.socket = null
-          this.emit('disconnected', { manual: true })
-        }, 100)
+        cb(data);
+      } catch (err) {
+        console.error(`WS handler error for "${event}":`, err);
       }
-    }
-    
-    // Очищаем все обработчики
-    this.eventCallbacks = {}
-  }
-  isConnected() {
-    return this.socket && this.socket.readyState === WebSocket.OPEN
-  }
-  
-  getConnectionState() {
-    return this.socket ? this.socket.readyState : WebSocket.CLOSED
+    });
   }
 
-  subscribeToChatEvents() {
-    return this.send('subscribe_to_chats', {})   
+  isConnected() {
+    return Boolean(this.socket && this.socket.readyState === WebSocket.OPEN);
   }
 }
 
-// Singleton
-export const websocketService = new WebSocketService()
+export const websocketService = new WebSocketService();

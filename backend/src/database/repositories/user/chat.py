@@ -1,8 +1,9 @@
 from ....database.repositories.base_repository import BaseRepository
 from ....database.models import *
-from sqlalchemy import and_, exists, func, update
+from sqlalchemy import and_, or_, exists, func, update, cast
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, joinedload, selectinload
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Tuple
 from datetime import datetime, UTC
 from ....database.repositories.user.profile import ProfileRepository
 import json
@@ -63,20 +64,25 @@ class ChatRepository(BaseRepository):
             self.session.query(Chat)
             .join(ChatParticipant, Chat.id == ChatParticipant.chat_id)
             .filter(ChatParticipant.user_id == user_id)
-            .options(joinedload(Chat.participants).joinedload(ChatParticipant.user_profile))
+            .options(
+                selectinload(Chat.participants)
+                .selectinload(ChatParticipant.user_profile)
+                .selectinload(UserProfile.avatar_file)
+            )
             .order_by(Chat.updated_at.desc())
             .all()
         )
         return chats
 
     def get_chat_by_id(self, chat_id: str | UUID) -> Optional[Chat]:
-        """Получить чат по ID"""
+        """Получить чат по ID (БЕЗ загрузки всей истории сообщений в память)"""
         chat = (
             self.session.query(Chat)
             .filter(Chat.id == chat_id)
             .options(
-                joinedload(Chat.participants).joinedload(ChatParticipant.user_profile),
-                joinedload(Chat.messages)
+                selectinload(Chat.participants)
+                .selectinload(ChatParticipant.user_profile)
+                .selectinload(UserProfile.avatar_file)
             )
             .first()
         )
@@ -140,11 +146,11 @@ class ChatRepository(BaseRepository):
         )
         return participants
 
-    def update_participant_role(self, chat_id: str | UUID, user_id: int, new_role: UserRole) -> bool:
+    def update_participant_role(self, chat_id: str | UUID, user_id: int, new_role: str) -> bool:
         """Обновить роль участника чата"""
         participant = self.get_participant_info(user_id, chat_id)
         if participant:
-            participant.role = new_role
+            participant.role = new_role.value if hasattr(new_role, 'value') else str(new_role)
             self.session.commit()
             return True
         return False
@@ -348,10 +354,19 @@ class ChatRepository(BaseRepository):
 
 
 class MessageRepository(BaseRepository):
+    def _touch_chat(self, chat_id):
+        self.session.execute(
+            update(Chat)
+            .where(Chat.id == chat_id)
+            .values(updated_at=datetime.now(UTC))
+        )
+
     def save_message(self, data: dict) -> Message:
-        """Сохранить сообщение (создать новое)"""
+        """Сохранить сообщение и обновить Chat.updated_at"""
         message = Message(**data)
         self.session.add(message)
+        self.session.flush()
+        self._touch_chat(message.chat_id)
         self.session.commit()
         self.session.refresh(message)
         return message
@@ -475,7 +490,7 @@ class MessageRepository(BaseRepository):
                 and_(
                     Message.chat_id.in_(chat_ids),
                     Message.user_id != user_id,
-                    ~Message.read_by.has_key(str(user_id))
+                    or_(Message.read_by.is_(None), ~Message.read_by.has_key(str(user_id)))
                 )
             )
             .group_by(Message.chat_id)
@@ -485,24 +500,21 @@ class MessageRepository(BaseRepository):
         return {chat_id: count for chat_id, count in result}
 
     def mark_message_as_read(self, message_id: int, user_id: int) -> bool:
-        # Используем update с возвратом данных для атомарности
         user_key = str(user_id)
-        current_time = datetime.now()
+        current_time = datetime.now(UTC)
 
-        # Получаем текущее значение read_by и обновляем его
         message = self.session.query(Message).filter(Message.id == message_id).first()
         if not message:
             return False
 
-        # Инициализируем read_by если None
-        if message.read_by is None:
-            message.read_by = {}
-
-        # Проверяем, не отмечено ли уже как прочитанное
-        if user_key in message.read_by:
+        # Не отмечаем собственные сообщения как прочитанные самим автором
+        if message.user_id == user_id:
             return True
 
-        # Получаем информацию о пользователе одним запросом
+        existing_read_by = dict(message.read_by or {})
+        if user_key in existing_read_by:
+            return True
+
         user_info = (
             self.session.query(UserProfile.username, FileMetadata.s3_key)
             .outerjoin(FileMetadata, UserProfile.avatar_file_id == FileMetadata.id)
@@ -515,27 +527,20 @@ class MessageRepository(BaseRepository):
 
         username, avatar_key = user_info
 
-        # Обновляем read_by
-        read_by_copy = dict(message.read_by)
-        read_by_copy[user_key] = {
-            'username': username,
-            'avatar': avatar_key,
+        existing_read_by[user_key] = {
+            'username': username or f'user_{user_id}',
+            'avatar': avatar_key or '',
             'read_at': current_time.isoformat()
         }
 
-        # Атомарное обновление
         stmt = (
             update(Message)
             .where(Message.id == message_id)
-            .values(
-                read_by=read_by_copy,
-                updated_at=current_time
-            )
+            .values(read_by=existing_read_by)
         )
 
         self.session.execute(stmt)
         self.session.commit()
-
         return True
 
     def mark_chat_messages_as_read(
@@ -545,15 +550,13 @@ class MessageRepository(BaseRepository):
             message_ids: Optional[List[int]] = None,
             mark_all: bool = False
     ) -> bool:
-
         if not mark_all and not message_ids:
             return False
 
         user_key = str(user_id)
-        current_time = datetime.now()
+        current_time = datetime.now(UTC)
         current_time_iso = current_time.isoformat()
 
-        # Сначала получаем информацию о пользователе
         user_info = (
             self.session.query(UserProfile.username, FileMetadata.s3_key)
             .outerjoin(FileMetadata, UserProfile.avatar_file_id == FileMetadata.id)
@@ -566,52 +569,33 @@ class MessageRepository(BaseRepository):
 
         username, avatar_key = user_info
 
-        # Строим базовый запрос для сообщений, которые нужно обновить
-        query = self.session.query(Message).filter(
-            Message.chat_id == chat_id,
-            Message.user_id != user_id  # Не отмечаем свои сообщения
-        )
-
-        if not mark_all and message_ids:
-            # Проверяем, что все указанные сообщения принадлежат этому чату
-            subquery = query.filter(Message.id.in_(message_ids)).subquery()
-            actual_count = self.session.query(subquery).count()
-            if actual_count != len(message_ids):
-                # Некоторые сообщения не найдены или не принадлежат чату
-                return False
-
-        # Cоздаем JSON объект для добавления
         new_read_entry = json.dumps({
             user_key: {
-                'username': username,
-                'avatar': avatar_key,
+                'username': username or f'user_{user_id}',
+                'avatar': avatar_key or '',
                 'read_at': current_time_iso
             }
         })
 
-        # Атомарное обновление с использованием JSONB функций PostgreSQL
         stmt = (
             update(Message)
             .where(
                 and_(
                     Message.chat_id == chat_id,
                     Message.user_id != user_id,
-                    ~Message.read_by.has_key(user_key)  # Только непрочитанные
+                    or_(Message.read_by.is_(None), ~Message.read_by.has_key(user_key))
                 )
             )
             .values(
-                # Используем оператор || для объединения JSONB объектов
-                read_by=func.coalesce(Message.read_by, '{}').op('||')(new_read_entry),
-                updated_at=current_time
+                read_by=func.coalesce(Message.read_by, cast('{}', JSONB)).op('||')(cast(new_read_entry, JSONB))
             )
         )
 
         if not mark_all and message_ids:
-            stmt = stmt.where(Message.id.in_(message_ids))
+            stmt = stmt.where(Message.id.in_(list(set(message_ids))))
 
         result = self.session.execute(stmt)
         self.session.commit()
-
         return result.rowcount > 0
 
     def edit_message(self, message_id: int, new_content: str, user_id: int) -> Optional[Message]:
@@ -621,20 +605,32 @@ class MessageRepository(BaseRepository):
         if message and message.user_id == user_id:
             message.content = new_content
             message.is_edited = True
-            message.updated_at = datetime.now()
+            message.updated_at = datetime.now(UTC)
             self.session.commit()
             return message
         return None
 
-    def delete_message(self, message_id: int, user_id: int) -> Message | bool:
-        """Удалить сообщение"""
+    def delete_message(self, message_id: int, user_id: int, allow_admin: bool = False) -> Tuple[bool, Optional[UUID]]:
+        """Удалить сообщение (возвращает (success, chat_id) безопасно до коммита)"""
         message = self.get_message_by_id(message_id)
 
-        if message and message.user_id == user_id:
+        if message and (message.user_id == user_id or allow_admin):
+            chat_id = message.chat_id
             self.session.delete(message)
             self.session.commit()
-            return message
-        return False
+            return True, chat_id
+        return False, None
+
+    def clear_chat_messages(self, chat_id: UUID) -> int:
+        """Удалить все сообщения в чате"""
+        count = (
+            self.session.query(Message)
+            .filter(Message.chat_id == chat_id)
+            .delete(synchronize_session=False)
+        )
+        self._touch_chat(chat_id)
+        self.session.commit()
+        return count
 
     def get_unread_messages_count(self, chat_id: UUID, user_id: int) -> int:
         """Получить количество непрочитанных сообщений в чате"""
@@ -644,7 +640,7 @@ class MessageRepository(BaseRepository):
                 and_(
                     Message.chat_id == chat_id,
                     Message.user_id != user_id,
-                    ~Message.read_by.has_key(str(user_id))
+                    or_(Message.read_by.is_(None), ~Message.read_by.has_key(str(user_id)))
                 )
             )
             .count()
@@ -726,14 +722,12 @@ class MessageRepository(BaseRepository):
 
     def save_media_message(self, data: dict, file_ids: List[UUID]) -> Message:
         """
-        Сохранить сообщение с медиа-файлами.
-        Файлы привязываются через связующую таблицу message_attachments.
+        Сохранить сообщение с медиа-файлами и обновить Chat.updated_at.
         """
         message = Message(**data)
         self.session.add(message)
-        self.session.flush()  # Получаем ID сообщения
+        self.session.flush()
 
-        # Привязываем файлы к сообщению через связующую таблицу
         for file_id in file_ids:
             attachment = MessageAttachment(
                 message_id=message.id,
@@ -741,14 +735,13 @@ class MessageRepository(BaseRepository):
             )
             self.session.add(attachment)
 
+        self._touch_chat(message.chat_id)
         self.session.commit()
         self.session.refresh(message)
         return message
 
     def get_message_media(self, message_id: int) -> List[FileMetadata]:
-        """
-        Получить медиа-файлы сообщения через связующую таблицу message_attachments.
-        """
+        """Получить медиа-файлы сообщения через связующую таблицу message_attachments."""
         return (
             self.session.query(FileMetadata)
             .join(MessageAttachment, MessageAttachment.file_id == FileMetadata.id)
@@ -757,21 +750,20 @@ class MessageRepository(BaseRepository):
         )
 
     def add_like(self, message_id: int, user_id: int) -> bool:
-        """Добавить лайк сообщению"""
+        """Добавить лайк сообщению (с корректным копированием JSONB)"""
         message = self.get_message_by_id(message_id)
         if not message:
             return False
 
-        if not message.likes:
-            message.likes = {}
-
+        likes_dict = dict(message.likes or {})
         user_key = str(user_id)
-        if user_key not in message.likes:
-            message.likes[user_key] = {
+        if user_key not in likes_dict:
+            likes_dict[user_key] = {
                 'user_id': user_id,
                 'liked_at': datetime.now(UTC).isoformat()
             }
-            message.likes_count = len(message.likes)
+            message.likes = likes_dict
+            message.likes_count = len(likes_dict)
             self.session.commit()
             return True
         return False
@@ -783,12 +775,55 @@ class MessageRepository(BaseRepository):
             return False
 
         user_key = str(user_id)
-
         if user_key in message.likes:
             likes_dict = dict(message.likes)
             del likes_dict[user_key]
             message.likes = likes_dict
-            message.likes_count = len(message.likes)
+            message.likes_count = len(likes_dict)
             self.session.commit()
             return True
         return False
+
+    def toggle_reaction(self, message_id: int, user_id: int, emoji: str) -> Optional[Dict[str, List[int]]]:
+        """Переключить эмодзи-реакцию на сообщении (Telegram/WhatsApp style)"""
+        message = self.get_message_by_id(message_id)
+        if not message:
+            return None
+
+        reactions = {k: list(v) for k, v in (message.reactions or {}).items()}
+        users = reactions.get(emoji, [])
+        if user_id in users:
+            users = [u for u in users if u != user_id]
+            if users:
+                reactions[emoji] = users
+            else:
+                reactions.pop(emoji, None)
+        else:
+            users.append(user_id)
+            reactions[emoji] = users
+
+        message.reactions = reactions
+        self.session.commit()
+        return reactions
+
+    def set_pin_state(self, message_id: int, chat_id: UUID, user_id: int, is_pinned: bool) -> Optional[Message]:
+        """Закрепить или открепить сообщение в чате"""
+        message = self.get_message_by_id(message_id)
+        if not message or message.chat_id != chat_id:
+            return None
+        message.is_pinned = is_pinned
+        message.pinned_at = datetime.now(UTC) if is_pinned else None
+        message.pinned_by = user_id if is_pinned else None
+        self.session.commit()
+        self.session.refresh(message)
+        return message
+
+    def get_pinned_messages(self, chat_id: UUID) -> List[Message]:
+        """Получить закрепленные сообщения чата"""
+        return (
+            self.session.query(Message)
+            .filter(and_(Message.chat_id == chat_id, Message.is_pinned.is_(True)))
+            .order_by(Message.pinned_at.desc())
+            .options(*self.message_options)
+            .all()
+        )

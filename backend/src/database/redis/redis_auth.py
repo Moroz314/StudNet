@@ -44,7 +44,8 @@ class RedisAuth(RedisInit):
         if data:
             data['attempts'] += 1
             ttl = await self.redis.ttl(key)
-            await self.redis.setex(key, timedelta(seconds=ttl), json.dumps(data))
+            if ttl and ttl > 0:
+                await self.redis.setex(key, timedelta(seconds=ttl), json.dumps(data))
             return data['attempts']
         return 0
 

@@ -95,6 +95,7 @@ export default function ProjectDetail() {
         switch (status) {
             case 'active':
                 return 'text-green-400 bg-green-900/20 border-green-800';
+            case 'published':
             case 'completed':
                 return 'text-blue-400 bg-blue-900/20 border-blue-800';
             case 'archived':
@@ -108,6 +109,8 @@ export default function ProjectDetail() {
         switch (status) {
             case 'active':
                 return 'Активный';
+            case 'published':
+                return 'Опубликован в ленте';
             case 'completed':
                 return 'Завершенный';
             case 'archived':
@@ -374,10 +377,17 @@ export default function ProjectDetail() {
         e.preventDefault();
         
         try {
-            // Исправьте: updateProject ожидает (projectId, projectData)
+            const payload = {
+                name: formData.name,
+                description: formData.description,
+                tags: formData.tags,
+            };
+            if (formData.category && formData.category.trim()) {
+                payload.category = formData.category;
+            }
             const result = await dispatch(updateProject({ 
                 projectId, 
-                projectData: formData 
+                projectData: payload 
             }));
             
             if (result.meta.requestStatus === 'fulfilled') {
@@ -535,8 +545,7 @@ export default function ProjectDetail() {
                             </div>
 
                             {/* Category */}
-
-<                           div>
+                            <div>
                                 <h2 className="text-xl font-bold text-white mb-3">Категория</h2>
                                 <p className="text-gray-300 leading-relaxed">
                                     {currentProject.category || 'Категория отсутствует'}

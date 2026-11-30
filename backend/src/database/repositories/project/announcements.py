@@ -343,17 +343,20 @@ class AnnounceRepository(BaseRepository):
             "user_name": user_name
         }
 
+        likes = dict(application.likes or {})
+        dislikes = dict(application.dislikes or {})
+
         if vote_type == "like":
-            if user_id_str in application.dislikes:
-                del application.dislikes[user_id_str]
-            application.likes[user_id_str] = vote_metadata
+            dislikes.pop(user_id_str, None)
+            likes[user_id_str] = vote_metadata
         elif vote_type == "dislike":
-            if user_id_str in application.likes:
-                del application.likes[user_id_str]
-            application.dislikes[user_id_str] = vote_metadata
+            likes.pop(user_id_str, None)
+            dislikes[user_id_str] = vote_metadata
         else:
             raise ValueError("Invalid vote type")
 
+        application.likes = likes
+        application.dislikes = dislikes
         self.session.commit()
         self.session.refresh(application)
         return application
@@ -365,10 +368,12 @@ class AnnounceRepository(BaseRepository):
             raise ValueError("Application not found")
 
         user_id_str = str(user_id)
-        if user_id_str in application.likes:
-            del application.likes[user_id_str]
-        if user_id_str in application.dislikes:
-            del application.dislikes[user_id_str]
+        likes = dict(application.likes or {})
+        dislikes = dict(application.dislikes or {})
+        likes.pop(user_id_str, None)
+        dislikes.pop(user_id_str, None)
+        application.likes = likes
+        application.dislikes = dislikes
 
         self.session.commit()
         self.session.refresh(application)

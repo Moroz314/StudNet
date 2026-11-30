@@ -45,7 +45,7 @@ class ChampionshipRepository(BaseRepository):
                 prize_distribution=prize_distribution,
                 deadline=deadline,
                 organizer_project_id=organizer_project_id,
-                status="inactive"
+                status="active"
             )
 
             self.session.add(championship)
@@ -169,8 +169,10 @@ class ChampionshipRepository(BaseRepository):
             if championship.status != "active":
                 raise ValueError("Championship is not active")
 
-            # Проверяем дедлайн
-            if datetime.now() > championship.deadline:
+            # Проверяем дедлайн (UTC-safe)
+            from datetime import timezone as _tz
+            dl = championship.deadline if championship.deadline.tzinfo else championship.deadline.replace(tzinfo=_tz.utc)
+            if datetime.now(_tz.utc) > dl:
                 raise ValueError("Championship deadline has passed")
 
             # Проверяем, что пользователь не создатель чемпионата

@@ -138,11 +138,11 @@ class ProjectFilesService:
             self.project_repo, workspace_id, project_id, self.user_id
         )
 
-        # Получаем все файлы проекта
+        # Получаем файлы проекта с учетом offset + limit
         files = self.file_repo.get_project_files(
             project_id=project_id,
             workspace_id=workspace_id,
-            limit=limit
+            limit=limit + offset
         )
 
         # Получаем URL для всех файлов одним batch-запросом
@@ -151,7 +151,10 @@ class ProjectFilesService:
         # Формируем ответ
         result_files = []
         for file_meta in files:
-            project_file = file_meta.project_files[0] if file_meta.project_files else None
+            project_file = next(
+                (pf for pf in (file_meta.project_files or []) if pf.project_id == project_id),
+                file_meta.project_files[0] if file_meta.project_files else None
+            )
             download_url = urls.get(file_meta.id)
 
             result_files.append(ProjectFileResponse(
@@ -284,7 +287,7 @@ class ProjectFilesService:
 
         # Если нужно удалить полностью
         if delete_permanently:
-            await self.file_service.delete_file(file_id, self.user_id)
+            await self.file_service.delete_file(file_id, self.user_id, force=True)
 
         return True
 
@@ -304,9 +307,10 @@ class ProjectFilesService:
                     detail="File does not belong to the specified project"
                 )
 
-            if workspace_id:
+            target_ws_id = project_file.workspace_id or workspace_id
+            if target_ws_id:
                 require_workspace_access(
-                    self.project_repo, workspace_id, project_id, self.user_id
+                    self.project_repo, target_ws_id, project_id, self.user_id
                 )
 
         return await self.file_service.get_file_url(

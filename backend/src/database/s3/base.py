@@ -1,13 +1,10 @@
 import aiobotocore
 from aiobotocore.session import get_session
-import aiofiles
-from pathlib import Path
-from typing import Optional, BinaryIO, Dict, Any, List
-from uuid import uuid4
-import mimetypes
-from datetime import datetime
+from botocore.config import Config
+from typing import Optional, BinaryIO, Dict, Any, Tuple
 import asyncio
 from contextlib import asynccontextmanager
+import json
 import logging
 from dotenv import load_dotenv
 import os
@@ -15,24 +12,56 @@ import os
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-s3_config = {
-    'endpoint_url': os.getenv('S3_URL') or 'http://minio:9000',
-    'aws_access_key_id': os.getenv('AWS_ACCESS_KEY') or 'minioadmin',
-    'aws_secret_access_key': os.getenv('AWS_SECRET_KEY') or 'minioadmin',
-    'region_name': 'us-east-1',
-}
+
+def _get_s3_config(use_public_endpoint: bool = False) -> Dict[str, Any]:
+    internal_url = (os.getenv('S3_URL') or 'http://minio:9000').rstrip('/')
+    public_url = (os.getenv('S3_PUBLIC_URL') or '').rstrip('/')
+    endpoint = public_url if (use_public_endpoint and public_url) else internal_url
+    return {
+        'endpoint_url': endpoint,
+        'aws_access_key_id': os.getenv('AWS_ACCESS_KEY') or 'minioadmin',
+        'aws_secret_access_key': os.getenv('AWS_SECRET_KEY') or 'minioadmin',
+        'region_name': 'us-east-1',
+        'config': Config(signature_version='s3v4', s3={'addressing_style': 'path'}),
+    }
+
+
+s3_config = _get_s3_config(use_public_endpoint=False)
 
 
 class S3Service:
     def __init__(self, bucket_name: str):
         self.bucket_name = bucket_name
         self.session = get_session()
-        self.endpoint_url = s3_config['endpoint_url']
+        self.endpoint_url = _get_s3_config(False)['endpoint_url']
 
     @asynccontextmanager
-    async def get_client(self):
-        async with self.session.create_client('s3', **s3_config) as client:
+    async def get_client(self, use_public_endpoint: bool = False):
+        cfg = _get_s3_config(use_public_endpoint=use_public_endpoint)
+        async with self.session.create_client('s3', **cfg) as client:
             yield client
+
+    async def set_public_read_policy(self) -> None:
+        """Set anonymous read policy on MinIO bucket so browser media loads cleanly."""
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Principal": {"AWS": ["*"]},
+                    "Action": ["s3:GetObject"],
+                    "Resource": [f"arn:aws:s3:::{self.bucket_name}/*"],
+                }
+            ],
+        }
+        try:
+            async with self.get_client() as client:
+                await client.put_bucket_policy(
+                    Bucket=self.bucket_name,
+                    Policy=json.dumps(policy),
+                )
+        except Exception as exc:
+            logger.debug("Could not set bucket policy for %s: %s", self.bucket_name, exc)
 
     async def create_bucket_if_not_exists(self) -> bool:
         """Создание bucket если он не существует"""
@@ -63,24 +92,34 @@ class S3Service:
             metadata: Optional[Dict[str, str]] = None,
             public: bool = False
     ) -> str:
-        """Загрузка файлового объекта в S3"""
+        """Загрузка файлового объекта в S3 без блокировки event loop"""
         if not content_type:
             content_type = 'application/octet-stream'
 
-        content = file_obj.read()
+        content = await asyncio.to_thread(file_obj.read)
+
+        put_kwargs: Dict[str, Any] = {
+            "Bucket": self.bucket_name,
+            "Key": s3_key,
+            "Body": content,
+            "ContentType": content_type,
+            "Metadata": {str(k): str(v) for k, v in (metadata or {}).items()},
+        }
 
         async with self.get_client() as client:
-            await client.put_object(
-                Bucket=self.bucket_name,
-                Key=s3_key,
-                Body=content,
-                ContentType=content_type,
-                Metadata=metadata or {},
-                ACL='public-read' if public else 'private'
-            )
+            await client.put_object(**put_kwargs)
 
         logger.info(f"File object uploaded to S3: {s3_key}")
         return s3_key
+
+    async def get_object_bytes(self, s3_key: str) -> Tuple[bytes, str]:
+        """Скачать объект из S3 (для прокси-стриминга через backend)"""
+        async with self.get_client() as client:
+            resp = await client.get_object(Bucket=self.bucket_name, Key=s3_key)
+            async with resp['Body'] as stream:
+                data = await stream.read()
+            content_type = resp.get('ContentType', 'application/octet-stream')
+            return data, content_type
 
     async def delete_file(self, s3_key: str) -> bool:
         """Удаление файла из S3"""
@@ -103,7 +142,7 @@ class S3Service:
             response_content_disposition: Optional[str] = None,
             response_content_type: Optional[str] = None
     ) -> str:
-        """Генерация предварительно подписанного URL для доступа к файлу"""
+        """Генерация предварительно подписанного URL, подписанного сразу под S3_PUBLIC_URL (чтобы SigV4 совпадал с Host браузера)"""
         params = {
             'Bucket': self.bucket_name,
             'Key': s3_key
@@ -115,7 +154,8 @@ class S3Service:
         if response_content_type:
             params['ResponseContentType'] = response_content_type
 
-        async with self.get_client() as client:
+        # Signing is purely local HMAC computation — using S3_PUBLIC_URL ensures Host header matches!
+        async with self.get_client(use_public_endpoint=True) as client:
             url = await client.generate_presigned_url(
                 'get_object',
                 Params=params,
@@ -128,7 +168,8 @@ class S3Service:
         """Получение URL файла"""
         if use_presigned:
             return await self.generate_presigned_url(s3_key)
-        return f"{self.endpoint_url}/{self.bucket_name}/{s3_key}"
+        public_origin = (os.getenv('S3_PUBLIC_URL') or self.endpoint_url).rstrip('/')
+        return f"{public_origin}/{self.bucket_name}/{s3_key}"
 
 
 async def create_s3_buckets():
@@ -148,6 +189,7 @@ async def create_s3_buckets():
             s3_service = S3Service(bucket_name)
             success = await s3_service.create_bucket_if_not_exists()
             if success:
+                await s3_service.set_public_read_policy()
                 created_buckets.append(bucket_name)
                 logger.info(f"Successfully ensured bucket exists: {bucket_name}")
             else:

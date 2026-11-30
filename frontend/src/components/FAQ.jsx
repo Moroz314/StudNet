@@ -1,22 +1,17 @@
 import React, { useState } from 'react';
-import { GoChevronDown, GoChevronUp, GoMail, GoGlobe, GoDeviceDesktop, GoPeople, GoShield, GoClock, GoQuestion } from "react-icons/go";
-import { useTheme } from '../hooks/useTheme';
+import { GoChevronDown, GoChevronUp, GoMail, GoDeviceDesktop, GoPeople, GoShield, GoClock, GoQuestion } from 'react-icons/go';
 import FAQSearch from './FAQSearch';
 import Header from '../ui/Header';
 
 export default function FAQ() {
-  const { theme } = useTheme();
   const [activeCategory, setActiveCategory] = useState('general');
-  const [expandedItems, setExpandedItems] = useState(new Set());
+  const [expandedItems, setExpandedItems] = useState(new Set(['g1']));
 
   const toggleItem = (itemId) => {
-    const newExpanded = new Set(expandedItems);
-    if (newExpanded.has(itemId)) {
-      newExpanded.delete(itemId);
-    } else {
-      newExpanded.add(itemId);
-    }
-    setExpandedItems(newExpanded);
+    const next = new Set(expandedItems);
+    if (next.has(itemId)) next.delete(itemId);
+    else next.add(itemId);
+    setExpandedItems(next);
   };
 
   const handleSearchSelect = (category, itemId) => {
@@ -25,247 +20,175 @@ export default function FAQ() {
   };
 
   const categories = [
-    { id: 'general', name: 'Общие вопросы', icon: <GoQuestion /> },
-    { id: 'projects', name: 'Проекты', icon: <GoDeviceDesktop /> },
-    { id: 'collaboration', name: 'Сотрудничество', icon: <GoPeople /> },
-    { id: 'technical', name: 'Техническая поддержка', icon: <GoShield /> },
+    { id: 'general', name: 'О StudNet', icon: <GoQuestion /> },
+    { id: 'projects', name: 'Workspace Studio', icon: <GoDeviceDesktop /> },
+    { id: 'collaboration', name: 'Чаты и команды', icon: <GoPeople /> },
+    { id: 'technical', name: 'Хакатоны и профиль', icon: <GoShield /> },
   ];
 
   const faqData = {
     general: [
       {
         id: 'g1',
-        question: 'Что такое Studnet?',
-        answer: 'Studnet - это социальная сеть для студентов, которая помогает находить проекты для совместной работы, общаться с единомышленниками и развивать профессиональные навыки в учебной среде.',
-        tags: ['о платформе', 'назначение']
+        question: 'Что такое StudNet?',
+        answer: 'StudNet — это платформа для студенческих команд и проектов: в одном месте объединены Workspace Studio с интерактивной доской, Wiki и Канбаном, мессенджер уровня Telegram, витрина проектов, вакансии и студенческие хакатоны.',
+        tags: ['платформа', 'возможности'],
       },
       {
         id: 'g2',
-        question: 'Как начать пользоваться платформой?',
-        answer: 'Просто зарегистрируйтесь через email или социальные сети, подтвердите свою учетную запись и вы сможете сразу начать искать проекты и общаться с другими студентами.',
-        tags: ['регистрация', 'начало работы']
+        question: 'Как быстро перемещаться по платформе?',
+        answer: 'Нажмите Ctrl+K (или Cmd+K на macOS) в любой точке сайта, чтобы открыть глобальный быстрый поиск по разделам, вашим проектам и пользователям.',
+        tags: ['поиск', 'горячие клавиши'],
       },
       {
         id: 'g3',
-        question: 'Бесплатно ли пользоваться Studnet?',
-        answer: 'Да, базовый функционал Studnet полностью бесплатен для всех студентов. Вы можете создавать проекты, общаться в чатах и находить партнеров без ограничений.',
-        tags: ['цена', 'бесплатный доступ']
-      }
+        question: 'Бесплатно ли пользоваться StudNet?',
+        answer: 'Да, все основные возможности StudNet полностью бесплатны для студентов и команд.',
+        tags: ['доступ', 'бесплатно'],
+      },
     ],
     projects: [
       {
         id: 'p1',
-        question: 'Как создать новый проект?',
-        answer: 'Перейдите в раздел "Проекты", нажмите кнопку "Создать проект", заполните информацию о проекте: название, описание, требуемые навыки и сроки. Другие студенты смогут увидеть ваш проект и подать заявку на участие.',
-        tags: ['создание', 'проект']
+        question: 'Что умеет встроенная интерактивная доска?',
+        answer: 'В каждом рабочем пространстве доступна бесконечная доска со стикерами, фигурами, фреймами, стрелками, свободным рисованием, импортом задач с Канбана, 6 стартовыми шаблонами (брейншторм, архитектура, User Flow, SWOT, Mind Map), живой синхронизацией и экспортом в PNG.',
+        tags: ['доска', 'whiteboard', 'miro'],
       },
       {
         id: 'p2',
-        question: 'Как найти подходящий проект?',
-        answer: 'Используйте фильтры в разделе "Проекты" для поиска по категориям, навыкам или ключевым словам. Вы также можете использовать поиск по названию или описанию проекта.',
-        tags: ['поиск', 'фильтры']
+        question: 'Как вести документацию и код в пространстве?',
+        answer: 'Вкладка «Документы» — это Markdown-Wiki с шаблонами ТЗ, заметок созвона и API-спецификаций. Вкладка «Код & GitHub» позволяет просматривать ветки, коммиты и файлы GitHub-репозиториев и хранить командные сниппеты кода.',
+        tags: ['wiki', 'github', 'сниппеты'],
       },
       {
         id: 'p3',
-        question: 'Можно ли редактировать созданный проект?',
-        answer: 'Да, создатель проекта может в любой момент отредактировать информацию о проекте, добавить или удалить участников, изменить сроки и требования.',
-        tags: ['редактирование', 'управление']
-      }
+        question: 'Как работают Канбан, чек-листы и аналитика?',
+        answer: 'Перетаскивайте задачи между колонками drag-and-drop или переключайтесь в табличный вид. Внутри задачи есть подзадачи, встроенный трекер времени и комментарии с вложениями. Вкладка «Аналитика» автоматически строит графики прогресса и нагрузки по участникам.',
+        tags: ['канбан', 'задачи', 'аналитика'],
+      },
     ],
     collaboration: [
       {
         id: 'c1',
-        question: 'Как найти партнеров для проекта?',
-        answer: 'Используйте раздел "Найти партнеров", где вы можете отфильтровать студентов по навыкам, учебному заведению или интересам. Отправляйте приглашения интересным кандидатам.',
-        tags: ['партнеры', 'команда']
+        question: 'Какие функции есть в мессенджере?',
+        answer: 'Личные и групповые чаты, каналы проектов, голосовые сообщения с визуализацией волны и сменой скорости, реакции эмодзи, ответы, пересылка, закрепление сообщений, поиск по истории, статусы «онлайн» и «печатает...», превью изображений и управление участниками.',
+        tags: ['чаты', 'голосовые', 'реакции'],
       },
       {
         id: 'c2',
-        question: 'Как общаться с командой проекта?',
-        answer: 'Каждый проект имеет свой чат, где участники могут обмениваться сообщениями, файлами и идеями. Также доступны личные сообщения для прямого общения.',
-        tags: ['общение', 'чат']
+        question: 'Как собрать команду в проект?',
+        answer: 'Создайте вакансию (объявление) на странице проекта — она появится в общем разделе «Вакансии». Кандидаты смогут откликнуться с портфолио, а ваша команда проголосует и пригласит лучших.',
+        tags: ['команда', 'вакансии'],
       },
-      {
-        id: 'c3',
-        question: 'Что делать, если участник неактивен?',
-        answer: 'Вы можете напомнить участнику через личное сообщение или в общем чате проекта. Если проблема сохраняется, создатель проекта может удалить неактивного участника.',
-        tags: ['неактивность', 'управление']
-      }
     ],
     technical: [
       {
         id: 't1',
-        question: 'Какие браузеры поддерживаются?',
-        answer: 'Studnet поддерживает все современные браузеры: Chrome, Firefox, Safari, Edge. Рекомендуем использовать последнюю версию браузера для лучшей производительности.',
-        tags: ['браузеры', 'совместимость']
+        question: 'Как участвовать в хакатонах (Championships)?',
+        answer: 'Перейдите в раздел «Хакатоны», выберите активный кейс, изучите прикреплённые материалы и отправьте свой проект из StudNet как решение до дедлайна.',
+        tags: ['хакатоны', 'кейсы'],
       },
       {
         id: 't2',
-        question: 'Как защитить свой аккаунт?',
-        answer: 'Используйте сложный пароль, включите двухфакторную аутентификацию, не передавайте свои учетные данные третьим лицам и регулярно проверяйте активность в аккаунте.',
-        tags: ['безопасность', 'защита']
+        question: 'Как изменить профиль, аватар или тему оформления?',
+        answer: 'Переключатель тёмной и светлой темы находится в правом верхнем углу. Изменить данные о себе, навыки, ссылки и аватар можно в разделе «Профиль».',
+        tags: ['профиль', 'тема'],
       },
-      {
-        id: 't3',
-        question: 'Что делать, если возникла техническая проблема?',
-        answer: 'Свяжитесь с нашей службой поддержки через форму обратной связи или напишите на support@studnet.com. Мы постараемся ответить в течение 24 часов.',
-        tags: ['поддержка', 'помощь']
-      }
-    ]
+    ],
   };
-
-  const contactInfo = [
-    {
-      icon: <GoMail />,
-      title: 'Email',
-      value: 'support@studnet.com',
-      description: 'Техническая поддержка и общие вопросы'
-    },
-    {
-      icon: <GoGlobe />,
-      title: 'Сайт',
-      value: 'studnet.com',
-      description: 'Официальный сайт и документация'
-    },
-    {
-      icon: <GoClock />,
-      title: 'Время работы',
-      value: 'Пн-Пт, 9:00-18:00',
-      description: 'Время работы службы поддержки'
-    }
-  ];
 
   return (
     <Header>
-    <div className="max-w-6xl mx-auto p-4 sm:p-6">
-      {/* Заголовок */}
-      <div className="text-center mb-8">
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 dark:text-white mb-4">
-          Часто задаваемые вопросы
-        </h1>
-        <p className="text-lg text-gray-600 dark:text-gray-400 max-w-2xl mx-auto mb-6">
-          Найти ответы на самые популярные вопросы о платформе Studnet
-        </p>
-        
-        {/* Поиск */}
-        <div className="flex justify-center">
-          <FAQSearch faqData={faqData} onItemSelect={handleSearchSelect} />
-        </div>
-      </div>
-
-      {/* Категории */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-        {categories.map((category) => (
-          <button
-            key={category.id}
-            onClick={() => setActiveCategory(category.id)}
-            className={`p-4 rounded-xl border-2 transition-all duration-300 ${
-              activeCategory === category.id
-                ? 'border-purple-500 bg-purple-500/10 text-purple-600 dark:text-purple-400'
-                : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-purple-300 dark:hover:border-purple-600'
-            }`}
-          >
-            <div className="flex flex-col items-center space-y-2">
-              <div className="text-2xl">{category.icon}</div>
-              <span className="text-sm font-medium">{category.name}</span>
-            </div>
-          </button>
-        ))}
-      </div>
-
-      {/* FAQ Items */}
-      <div className="space-y-4 mb-12">
-        {faqData[activeCategory].map((item) => (
-          <div
-            key={item.id}
-            className={`border rounded-xl transition-all duration-300 ${
-              expandedItems.has(item.id)
-                ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
-                : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800'
-            }`}
-          >
-            <button
-              onClick={() => toggleItem(item.id)}
-              className="w-full p-6 text-left flex items-center justify-between hover:bg-gray-50 dark:hover:bg-gray-700/50 rounded-xl transition-colors"
-            >
-              <div className="flex-1">
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
-                  {item.question}
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {item.tags.map((tag, index) => (
-                    <span
-                      key={index}
-                      className="px-2 py-1 text-xs rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400"
-                    >
-                      #{tag}
-                    </span>
-                  ))}
-                </div>
-              </div>
-              <div className="ml-4 text-purple-600 dark:text-purple-400">
-                {expandedItems.has(item.id) ? (
-                  <GoChevronUp className="w-6 h-6" />
-                ) : (
-                  <GoChevronDown className="w-6 h-6" />
-                )}
-              </div>
-            </button>
-            
-            {expandedItems.has(item.id) && (
-              <div className="px-6 pb-6">
-                <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
-                  <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
-                    {item.answer}
-                  </p>
-                </div>
-              </div>
-            )}
+      <div className="max-w-5xl mx-auto space-y-8 py-2">
+        <div className="text-center space-y-3">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">
+            Справка и частые вопросы
+          </h1>
+          <p className="text-sm sm:text-base text-gray-500 max-w-2xl mx-auto">
+            Всё о возможностях StudNet: Workspace Studio, чаты, проекты и хакатоны
+          </p>
+          <div className="flex justify-center pt-2">
+            <FAQSearch faqData={faqData} onItemSelect={handleSearchSelect} />
           </div>
-        ))}
-      </div>
+        </div>
 
-      {/* Контактная информация */}
-      <div className="bg-gradient-to-r from-purple-600 to-blue-600 rounded-2xl p-8 text-white">
-        <h2 className="text-2xl font-bold mb-6 text-center">Не нашли ответ на свой вопрос?</h2>
-        <div className="grid md:grid-cols-3 gap-6">
-          {contactInfo.map((contact, index) => (
-            <div key={index} className="text-center">
-              <div className="flex justify-center mb-4 text-3xl">
-                {contact.icon}
-              </div>
-              <h3 className="font-semibold text-lg mb-2">{contact.title}</h3>
-              <p className="text-xl font-medium mb-2">{contact.value}</p>
-              <p className="text-purple-100 text-sm">{contact.description}</p>
-            </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {categories.map((category) => (
+            <button
+              key={category.id}
+              onClick={() => setActiveCategory(category.id)}
+              className={`p-4 rounded-2xl border transition-all flex flex-col items-center gap-2 ${
+                activeCategory === category.id
+                  ? 'border-purple-500 bg-purple-500/12 text-purple-600 dark:text-purple-400 shadow-sm'
+                  : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-[#101423] text-gray-600 dark:text-gray-400 hover:border-purple-400'
+              }`}
+            >
+              <div className="text-2xl">{category.icon}</div>
+              <span className="text-xs sm:text-sm font-semibold">{category.name}</span>
+            </button>
           ))}
         </div>
-        
-        <div className="text-center mt-8">
-          <button className="bg-white text-purple-600 px-8 py-3 rounded-xl font-semibold hover:bg-purple-50 transition-colors">
-            Написать в поддержку
-          </button>
-        </div>
-      </div>
 
-      {/* Дополнительная информация */}
-      <div className="mt-12 text-center">
-        <p className="text-gray-500 dark:text-gray-400">
-          Остались вопросы? Мы всегда рады помочь!
-        </p>
-        <div className="flex flex-wrap justify-center gap-4 sm:gap-6 mt-4">
-          <a href="#" className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition-colors">
-            Политика конфиденциальности
-          </a>
-          <a href="#" className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition-colors">
-            Условия использования
-          </a>
-          <a href="#" className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition-colors">
-            Документация
+        <div className="space-y-3">
+          {faqData[activeCategory].map((item) => {
+            const isOpen = expandedItems.has(item.id);
+            return (
+              <div
+                key={item.id}
+                className={`rounded-2xl border transition-all ${
+                  isOpen
+                    ? 'border-purple-500 bg-purple-50/50 dark:bg-purple-900/15'
+                    : 'border-gray-200 dark:border-gray-800 bg-white dark:bg-[#101423]'
+                }`}
+              >
+                <button
+                  onClick={() => toggleItem(item.id)}
+                  className="w-full p-5 text-left flex items-center justify-between gap-4"
+                >
+                  <div>
+                    <h3 className="text-sm sm:text-base font-bold text-gray-900 dark:text-white mb-1.5">
+                      {item.question}
+                    </h3>
+                    <div className="flex flex-wrap gap-1.5">
+                      {item.tags.map((tag, i) => (
+                        <span
+                          key={i}
+                          className="px-2 py-0.5 text-[11px] rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-300"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="text-purple-500 shrink-0">
+                    {isOpen ? <GoChevronUp size={20} /> : <GoChevronDown size={20} />}
+                  </div>
+                </button>
+                {isOpen && (
+                  <div className="px-5 pb-5 pt-2 border-t border-gray-200/70 dark:border-gray-800 text-sm text-gray-700 dark:text-gray-300 leading-relaxed">
+                    {item.answer}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="rounded-3xl bg-gradient-to-r from-purple-700 to-indigo-700 p-7 text-white flex flex-col sm:flex-row items-center justify-between gap-5">
+          <div>
+            <h2 className="text-xl font-bold mb-1">Остались вопросы или нашли баг?</h2>
+            <p className="text-sm text-purple-100 flex items-center gap-2">
+              <GoClock /> Отвечаем каждый день с 9:00 до 20:00
+            </p>
+          </div>
+          <a
+            href="mailto:support@studnet.com?subject=StudNet%20Support"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white text-purple-700 hover:bg-purple-50 font-bold text-sm shadow-lg shrink-0"
+          >
+            <GoMail size={16} /> Написать в поддержку
           </a>
         </div>
       </div>
-    </div>
     </Header>
   );
 }

@@ -1,8 +1,5 @@
-
-// store/slices/authSlice.js
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
-import { authAPI } from '../../services/api';
-// Импортируем из ПРАВИЛЬНОГО файла
+import { authAPI, clearAuthSession } from '../../services/api';
 import { websocketService } from '../../services/websocket';
 
 export const fetchAuth = createAsyncThunk(
@@ -17,42 +14,46 @@ export const fetchAuth = createAsyncThunk(
   }
 );
 
+const initialToken = localStorage.getItem('token') || localStorage.getItem('access_token');
+
 const authSlice = createSlice({
   name: 'auth',
   initialState: {
     user: null,
-    token: localStorage.getItem('token'),
-    isAuth: !!localStorage.getItem('token'),
+    token: initialToken,
+    isAuth: !!initialToken,
     isLoading: false,
     error: null,
   },
   reducers: {
+    setAuthToken: (state, action) => {
+      const token = typeof action.payload === 'string' ? action.payload : action.payload?.token;
+      const userId = typeof action.payload === 'object' ? action.payload?.user_id : null;
+      state.token = token || null;
+      state.isAuth = !!token;
+      if (userId) state.user = { user_id: userId };
+      if (token) {
+        localStorage.setItem('token', token);
+        localStorage.setItem('access_token', token);
+      }
+    },
     logout: (state) => {
       state.user = null;
       state.token = null;
       state.isAuth = false;
-      // Отключаем WebSocket при выходе
+      state.error = null;
       websocketService.disconnect();
-      localStorage.removeItem('token');
-      localStorage.removeItem('userData');
+      clearAuthSession();
     },
     clearError: (state) => {
       state.error = null;
     },
     setAuth: (state) => {
-      state.isAuth = !!state.token;
+      const tok = localStorage.getItem('token') || localStorage.getItem('access_token');
+      state.token = tok;
+      state.isAuth = !!tok;
     },
-    initWebSocket: (state) => {
-      // Инициализируем WebSocket если пользователь авторизован
-      if (state.isAuth && state.user?.user_id) {
-        try {
-          websocketService.connect(state.user.user_id);
-          console.log('✅ WebSocket initialized for user:', state.user.user_id);
-        } catch (error) {
-          console.error('❌ Failed to initialize WebSocket:', error);
-        }
-      }
-    }
+    initWebSocket: () => {},
   },
   extraReducers: (builder) => {
     builder
@@ -66,13 +67,7 @@ const authSlice = createSlice({
         state.token = action.payload.access_token;
         state.user = { user_id: action.payload.user_id };
         localStorage.setItem('token', action.payload.access_token);
-        
-        // Автоматически инициализируем WebSocket после успешного входа
-        if (action.payload.user_id) {
-          setTimeout(() => {
-            websocketService.connect(action.payload.user_id);
-          }, 1000);
-        }
+        localStorage.setItem('access_token', action.payload.access_token);
       })
       .addCase(fetchAuth.rejected, (state, action) => {
         state.isLoading = false;
@@ -81,9 +76,8 @@ const authSlice = createSlice({
   },
 });
 
-export const { logout, clearError, setAuth, initWebSocket } = authSlice.actions;
+export const { logout, clearError, setAuth, setAuthToken, initWebSocket } = authSlice.actions;
 
-// СЕЛЕКТОРЫ
 export const selectIsAuth = (state) => state?.auth?.isAuth ?? false;
 export const selectUser = (state) => state?.auth?.user ?? null;
 export const selectUserId = (state) => state?.auth?.user?.user_id ?? null;

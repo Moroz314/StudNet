@@ -1,411 +1,400 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import Header from '../ui/Header'
+import {
+  FaGithub,
+  FaTelegram,
+  FaVk,
+  FaInstagram,
+  FaUniversity,
+  FaBook,
+  FaCode,
+  FaGraduationCap,
+  FaUserPlus,
+  FaUserCheck,
+  FaUserTimes,
+  FaCommentDots,
+  FaBan,
+  FaGlobe,
+} from 'react-icons/fa';
+import Header from '../ui/Header';
 import { fetchViewedProfile, clearViewedProfile } from '../store/slices/viewedProfile';
-import { profileAPI } from '../services/api';
-const defaultHost = (typeof window !== 'undefined' && window.location && window.location.hostname)
-  ? window.location.hostname
-  : '136.234.4.160';
-const API_BASE_URL = import.meta.env.VITE_API_URL || `http://${defaultHost}:8000`;
+import { createChat, setCurrentChat } from '../store/slices/chatSlice';
+import { profileAPI, relationshipsAPI, normalizeAssetUrl, formatApiError } from '../services/api';
+
+function parseSocialLinks(links = []) {
+  const result = { github: null, telegram: null, vk: null, instagram: null, other: [] };
+  (Array.isArray(links) ? links : []).forEach((raw) => {
+    const url = typeof raw === 'string' ? raw.trim() : '';
+    if (!url || url === '#') return;
+    const lower = url.toLowerCase();
+    if (lower.includes('github.com') || lower.includes('github.io')) result.github = url;
+    else if (lower.includes('t.me') || lower.includes('telegram')) result.telegram = url;
+    else if (lower.includes('vk.com')) result.vk = url;
+    else if (lower.includes('instagram.com')) result.instagram = url;
+    else result.other.push(url);
+  });
+  return result;
+}
 
 export default function UserProfile() {
   const { userId: urlUserId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch();
-  
-  const userId = urlUserId || location.state?.userId || location.state;
-  
+
+  const userId = urlUserId || location.state?.userId || (typeof location.state === 'number' || typeof location.state === 'string' ? location.state : null);
+
+  const { profile: myProfile } = useSelector((state) => state.profile);
+  const myUserId = myProfile?.user_id || myProfile?.id;
+  const onlineUsers = useSelector((state) => state.chat.onlineUsers || {});
+  const { profile, isLoading, error } = useSelector((state) => state.viewedProfile);
+
   const [avatarError, setAvatarError] = useState(false);
-  const [gitHubConnected, setGitHubConnected] = useState(false);
   const [userProjects, setUserProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
-  
-  // Используем viewedProfile вместо profile
-  const { profile: viewedProfile, isLoading, error } = useSelector(state => state.viewedProfile);
-  const profile = viewedProfile;
-  
-  const loadingRef = useRef(false);
-  const lastUserIdRef = useRef(null);
+  const [relStatus, setRelStatus] = useState(null);
+  const [relLoading, setRelLoading] = useState(false);
+  const [relMessage, setRelMessage] = useState('');
 
-  const loadProfile = useCallback(async () => {
-    if (!userId) {
-      console.warn('No userId provided');
-      return;
-    }
-    
-    if (lastUserIdRef.current === userId && loadingRef.current) {
-      return;
-    }
-    
+  const isOwnProfile = userId && myUserId && String(userId) === String(myUserId);
+  const isOnline = Boolean(userId && onlineUsers[Number(userId)]);
+
+  const loadRelationship = useCallback(async () => {
+    if (!userId || isOwnProfile) return;
     try {
-      loadingRef.current = true;
-      lastUserIdRef.current = userId;
-      await dispatch(fetchViewedProfile(userId)).unwrap();
-    } catch (error) {
-      console.error('Error loading profile:', error);
-    } finally {
-      loadingRef.current = false;
+      const { data } = await relationshipsAPI.getRelationshipStatus(userId);
+      setRelStatus(data);
+    } catch {
+      setRelStatus(null);
     }
-  }, [dispatch, userId]);
-
-  const loadUserProjects = useCallback(async () => {
-    if (!userId) return;
-
-    try {
-      setProjectsLoading(true);
-      const { data } = await profileAPI.getUserProjects(userId, 0, 50);
-      setUserProjects(Array.isArray(data?.items) ? data.items : []);
-    } catch (error) {
-      console.error('Error loading user projects:', error);
-      setUserProjects([]);
-    } finally {
-      setProjectsLoading(false);
-    }
-  }, [userId]);
+  }, [userId, isOwnProfile]);
 
   useEffect(() => {
-    if (userId) {
-      loadProfile();
-      loadUserProjects();
-    }
-    
+    setAvatarError(false);
+    setRelMessage('');
+    if (!userId) return;
+
+    dispatch(fetchViewedProfile(userId));
+    loadRelationship();
+
+    setProjectsLoading(true);
+    profileAPI
+      .getUserProjects(userId, 0, 50)
+      .then(({ data }) => setUserProjects(Array.isArray(data?.items) ? data.items : []))
+      .catch(() => setUserProjects([]))
+      .finally(() => setProjectsLoading(false));
+
     return () => {
       dispatch(clearViewedProfile());
     };
-  }, [userId, loadProfile, loadUserProjects, dispatch]);
+  }, [userId, dispatch, loadRelationship]);
 
-  const handleProjectClick = (project) => {
-    if (!project?.is_published_in_feed || !project?.project_id) return;
-    navigate(`/feed/projects/${project.project_id}`);
-  };
-
-
-  // Навигация
-  const goToLogin = () => navigate('/login');
-  const goToRegister = () => navigate('/registr');
-
-  // Безопасное получение ссылок
-  const getSocialLink = (links, index) => {
-    if (!links || !Array.isArray(links)) return null;
-    const link = links[index];
-    return link && link !== '#' && link.trim() !== '' ? link : null;
-  };
-
-  // Компонент для безопасных ссылок
-  const SafeSocialLink = ({ href, children, isConnected = false }) => {
-    if (!href) {
-      return (
-        <span className="text-gray-600 cursor-not-allowed opacity-50" title="Ссылка не указана">
-          {children}
-        </span>
-      );
+  const handleStartChat = async () => {
+    if (!userId) return;
+    try {
+      const chat = await dispatch(
+        createChat({
+          type: 'private',
+          user_ids: [Number(userId)],
+        })
+      ).unwrap();
+      if (chat) {
+        dispatch(setCurrentChat(chat));
+        navigate('/chats');
+      }
+    } catch (err) {
+      setRelMessage(formatApiError(err, 'Не удалось открыть чат'));
     }
-
-    return (
-      <a 
-        href={href} 
-        target="_blank" 
-        rel="noopener noreferrer"
-        className={`transition-all duration-300 hover:scale-110 ${
-          isConnected ? 'text-green-400 hover:text-green-300' : 'text-gray-400 hover:text-purple-400'
-        }`}
-        title={isConnected ? 'Подключено' : 'Перейти'}
-      >
-        {children}
-      </a>
-    );
   };
 
-  // Пока данные загружаются
+  const handleRelAction = async (action) => {
+    if (!userId || relLoading) return;
+    setRelLoading(true);
+    setRelMessage('');
+    try {
+      if (action === 'add') await relationshipsAPI.sendFriendRequest(Number(userId));
+      else if (action === 'accept') await relationshipsAPI.acceptFriendRequest(Number(userId));
+      else if (action === 'cancel') await relationshipsAPI.cancelFriendRequest(Number(userId));
+      else if (action === 'remove') await relationshipsAPI.removeFriend(Number(userId));
+      else if (action === 'block') await relationshipsAPI.blockUser(Number(userId));
+      else if (action === 'unblock') await relationshipsAPI.unblockUser(Number(userId));
+      await loadRelationship();
+    } catch (err) {
+      setRelMessage(formatApiError(err));
+    } finally {
+      setRelLoading(false);
+    }
+  };
+
   if (isLoading && !profile) {
     return (
       <Header>
-        <div className="bg-black p-6 min-h-screen flex items-center justify-center">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto mb-4"></div>
-            <p className="text-gray-400">Загрузка профиля...</p>
-          </div>
+        <div className="py-20 text-center">
+          <div className="w-10 h-10 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-gray-500">Загрузка профиля...</p>
         </div>
       </Header>
     );
   }
 
-  // Если произошла ошибка и нет профиля
-  if (error && !profile) {
+  if (error || !profile) {
     return (
       <Header>
-        <div className="bg-black p-6 min-h-screen flex items-center justify-center">
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-8 max-w-md w-full">
-            <h1 className="text-2xl text-white text-center mb-6">STUDNET</h1>
-            
-            <div className="text-red-400 mb-6 p-4 bg-red-900/20 rounded-lg">
-              Ошибка загрузки профиля: {error}
-            </div>
-            
-            <div className="space-y-4">
-              <button 
-                type="button"
-                onClick={goToLogin}
-                className="w-full px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all duration-300 hover:scale-105"
-              >
-                Войти
-              </button>
-              
-              <button 
-                onClick={goToRegister}
-                type="button"
-                className="w-full px-6 py-3 bg-gray-800 hover:bg-gray-700 text-white font-bold rounded-lg transition-all duration-300 hover:scale-105"
-              >
-                Зарегистрироваться
-              </button>
-            </div>
-          </div>
+        <div className="max-w-md mx-auto mt-14 p-8 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-center">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Профиль не найден</h2>
+          <p className="text-sm text-red-500 mb-6">{error ? formatApiError(error) : 'Пользователь не существует'}</p>
+          <button
+            onClick={() => navigate(-1)}
+            className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-sm font-semibold"
+          >
+            Вернуться назад
+          </button>
         </div>
       </Header>
     );
   }
 
-  // Если профиль не загружен
-  if (!profile) {
-    return (
-      <Header>
-        <div className="bg-black p-6 min-h-screen flex items-center justify-center">
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-8 max-w-md w-full">
-            <h1 className="text-2xl text-white text-center mb-6">STUDNET</h1>
-            
-            <div className="text-gray-400 mb-6 text-center">
-              Профиль не найден
-            </div>
-            
-            <div className="space-y-4">
-              <button 
-                type="button"
-                onClick={goToLogin}
-                className="w-full px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all duration-300 hover:scale-105"
-              >
-                Войти
-              </button>
-            </div>
-          </div>
-        </div>
-      </Header>
-    );
-  }
+  const fullName = [profile.name, profile.lastname].filter(Boolean).join(' ') || profile.username || 'Пользователь';
+  const initials = fullName.slice(0, 2).toUpperCase();
+  const avatar = normalizeAssetUrl(profile.avatar_url || profile.avatar_path || '');
+  const socials = parseSocialLinks(profile.links);
 
-  // Формируем данные для отображения
-  const userData = {
-    name: profile.name || "Не указано",
-    surname: profile.lastname || "Не указано",
-    nickname: profile.username || `@user${profile.id || ''}`,
-    avatar: (() => {
-      const rawAvatar = profile.avatar_url || profile.avatar_path || profile.avatar || null
-      if (!rawAvatar || avatarError) return 'https://via.placeholder.com/150'
-      if (String(rawAvatar).startsWith('http')) return rawAvatar
-      return `${API_BASE_URL}${rawAvatar}`
-    })(),
-    university: profile.university || "Не указано",
-    course: profile.course || "Не указано",
-    faculty: profile.faculty || "Не указано",
-    description: profile.info || "Расскажите о себе...",
-    links: {
-      github: getSocialLink(profile.links, 0),
-      telegram: getSocialLink(profile.links, 1),
-      vk: getSocialLink(profile.links, 2),
-      instagram: getSocialLink(profile.links, 3)
-    },
-    interests: Array.isArray(profile.interests) ? profile.interests : [],
-    skills: Array.isArray(profile.skills) ? profile.skills : [],
-  };
+  const statusType = relStatus?.status || 'none';
+  const isIncoming = statusType === 'pending' && String(relStatus?.action_user_id) === String(userId);
+  const isOutgoing = statusType === 'pending' && !isIncoming;
 
   return (
     <Header>
-      <div className="bg-black p-4 md:p-6 min-h-screen">
-        {/* Основная информация */}
-        <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 md:p-8 mb-6 hover:border-gray-700 transition-all duration-300">
-          <div className="flex flex-col lg:flex-row items-start gap-8">
-            {/* Левая колонка - Аватар и основная информация */}
-            <div className="flex-1">
-              <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
-                {/* Аватар */}
-                <div className="flex-shrink-0">
-                  <img 
-                    src={userData.avatar}
-                    alt="Аватар пользователя"
-                    className="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-purple-600 shadow-lg shadow-purple-500/20"
-                    onError={() => setAvatarError(true)}
-                  />
+      <div className="max-w-6xl mx-auto space-y-6">
+        {/* Main Profile Card */}
+        <div className="rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 sm:p-8 shadow-sm">
+          <div className="flex flex-col lg:flex-row items-start justify-between gap-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 flex-1 min-w-0">
+              <div className="relative shrink-0">
+                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-3xl font-bold flex items-center justify-center overflow-hidden ring-4 ring-purple-500/20 shadow-lg">
+                  {avatar && !avatarError ? (
+                    <img
+                      src={avatar}
+                      alt={fullName}
+                      onError={() => setAvatarError(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    initials
+                  )}
                 </div>
-                
-                {/* Информация */}
-                <div className="flex-1">
-                  <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4 mb-3">
-                    <h1 className="text-2xl md:text-3xl font-bold text-white break-words">
-                      {userData.name} {userData.surname}
-                    </h1>
-                    <span className="text-purple-400 font-medium bg-purple-900/30 px-3 py-1 rounded-full text-sm md:text-base truncate max-w-full self-start">
-                      {userData.nickname}
-                    </span>
-                  </div>
-                  
-                  {/* Образование */}
-                  <div className="flex flex-wrap gap-3 mb-4">
-                    <div className="flex items-center gap-2 bg-gray-800/50 px-3 py-1.5 rounded-lg">
-                      <FaUniversity className="text-purple-400" />
-                      <span className="text-gray-300 text-sm md:text-base">{userData.university}</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-gray-800/50 px-3 py-1.5 rounded-lg">
-                      <FaBook className="text-purple-400" />
-                      <span className="text-gray-300 text-sm md:text-base">{userData.course}</span>
-                    </div>
-                  </div>
-                  <p className="text-gray-300 mb-4 leading-relaxed text-sm md:text-base break-words">
-                    {userData.description}
-                  </p>
+                {isOnline && (
+                  <span
+                    className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 ring-4 ring-white dark:ring-[#101423]"
+                    title="В сети"
+                  />
+                )}
+              </div>
 
-                  {/* Соцсети */}
-                  <div className="flex gap-4 items-center">
-                    <SafeSocialLink href={userData.links.github} isConnected={gitHubConnected}>
-                      <FaGithub size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                    <SafeSocialLink href={userData.links.telegram}>
-                      <FaTelegram size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                    <SafeSocialLink href={userData.links.vk}>
-                      <FaVk size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                    <SafeSocialLink href={userData.links.instagram}>
-                      <FaInstagram size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                  </div>
+              <div className="flex-1 min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">{fullName}</h1>
+                  {profile.username && (
+                    <span className="px-3 py-1 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs font-semibold">
+                      @{profile.username}
+                    </span>
+                  )}
+                  {isOnline && (
+                    <span className="text-xs font-semibold text-emerald-500">● в сети</span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {profile.university && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <FaUniversity className="text-purple-500" /> {profile.university}
+                    </span>
+                  )}
+                  {profile.faculty && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <FaGraduationCap className="text-indigo-500" /> {profile.faculty}
+                    </span>
+                  )}
+                  {profile.course ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <FaBook className="text-blue-500" /> {profile.course} курс
+                    </span>
+                  ) : null}
+                </div>
+
+                {profile.info && (
+                  <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed max-w-2xl">{profile.info}</p>
+                )}
+
+                <div className="flex items-center gap-3 pt-1">
+                  {socials.github && (
+                    <a href={socials.github} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:text-purple-500">
+                      <FaGithub size={18} />
+                    </a>
+                  )}
+                  {socials.telegram && (
+                    <a href={socials.telegram} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-sky-500">
+                      <FaTelegram size={18} />
+                    </a>
+                  )}
+                  {socials.vk && (
+                    <a href={socials.vk} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-blue-500">
+                      <FaVk size={18} />
+                    </a>
+                  )}
+                  {socials.instagram && (
+                    <a href={socials.instagram} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-pink-500">
+                      <FaInstagram size={18} />
+                    </a>
+                  )}
+                  {socials.other.map((u, i) => (
+                    <a key={i} href={u} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-purple-500">
+                      <FaGlobe size={16} />
+                    </a>
+                  ))}
                 </div>
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Интересы и навыки */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          {/* Интересы */}
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-purple-400" />
-              Интересы
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              {userData.interests.length > 0 ? (
-                userData.interests.map((interest, index) => (
-                  <span 
-                    key={index}
-                    className="px-4 py-2 bg-purple-900/40 text-purple-300 rounded-full text-sm font-medium hover:bg-purple-800/60 hover:text-white transition-all duration-300 cursor-pointer border border-purple-800/50"
-                  >
-                    {interest}
-                  </span>
-                ))
-              ) : (
-                <span className="text-gray-400 italic">Интересы не указаны</span>
-              )}
-            </div>
-          </div>
-
-          {/* Навыки */}
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-blue-400" />
-              Навыки
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              {userData.skills.length > 0 ? (
-                userData.skills.map((skill, index) => (
-                  <span 
-                    key={index}
-                    className="px-4 py-2 bg-blue-900/40 text-blue-300 rounded-full text-sm font-medium hover:bg-blue-800/60 hover:text-white transition-all duration-300 cursor-pointer border border-blue-800/50"
-                  >
-                    {skill}
-                  </span>
-                ))
-              ) : (
-                <span className="text-gray-400 italic">Навыки не указаны</span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Проекты */}
-        <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-          <h2 className="text-xl font-bold text-white mb-6">Проекты</h2>
-          {projectsLoading ? (
-            <div className="text-center text-gray-400 py-8">Загрузка проектов...</div>
-          ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {userProjects.length > 0 ? (
-              userProjects.map((project) => {
-                const isClickable = Boolean(project.is_published_in_feed && project.project_id);
-                return (
-                <div
-                  key={project.project_id}
-                  role={isClickable ? 'button' : undefined}
-                  tabIndex={isClickable ? 0 : undefined}
-                  onClick={() => handleProjectClick(project)}
-                  onKeyDown={(e) => {
-                    if (isClickable && (e.key === 'Enter' || e.key === ' ')) {
-                      e.preventDefault();
-                      handleProjectClick(project);
-                    }
-                  }}
-                  className={[
-                    'bg-gray-800/30 border border-gray-700 rounded-xl p-5 transition-all duration-300',
-                    isClickable
-                      ? 'hover:border-purple-600/50 hover:shadow-lg hover:shadow-purple-500/10 cursor-pointer group'
-                      : 'cursor-default opacity-90',
-                  ].join(' ')}
+            {/* Social Actions */}
+            {!isOwnProfile && (
+              <div className="flex flex-col gap-2.5 w-full lg:w-56 shrink-0">
+                <button
+                  onClick={handleStartChat}
+                  className="w-full px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
                 >
-                  <h3 className={[
-                    'text-lg font-semibold text-white mb-2 transition-colors',
-                    isClickable ? 'group-hover:text-purple-300' : '',
-                  ].join(' ')}>
-                    {project.name || 'Проект'}
-                  </h3>
-                  <p className={[
-                    'text-gray-400 text-sm mb-4 transition-colors line-clamp-2 break-words',
-                    isClickable ? 'group-hover:text-gray-300' : '',
-                  ].join(' ')}>
-                    {project.description || 'Описание проекта отсутствует'}
-                  </p>
-                  
-                  {project.tags && project.tags.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      {project.tags.map((tech, techIndex) => (
-                        <span 
-                          key={techIndex}
-                          className="px-3 py-1 bg-gray-700/50 text-gray-300 rounded-full text-xs border border-gray-600/50"
-                        >
-                          {tech}
-                        </span>
-                      ))}
-                    </div>
-                  )}
+                  <FaCommentDots size={15} /> Написать сообщение
+                </button>
 
-                  {isClickable ? (
-                    <span className="text-purple-400 group-hover:text-purple-300 font-medium text-sm transition-colors flex items-center gap-1 group-hover:gap-2 duration-300">
-                      Открыть в ленте
-                      <span className="group-hover:translate-x-1 transition-transform">→</span>
-                    </span>
-                  ) : (
-                    <span className="text-gray-500 text-xs">Проект не опубликован в ленте</span>
-                  )}
-                </div>
-              )})
-            ) : (
-              <div className="col-span-full text-center text-gray-400 py-8 italic">
-                Проекты не добавлены
+                {statusType === 'accepted' ? (
+                  <button
+                    disabled={relLoading}
+                    onClick={() => handleRelAction('remove')}
+                    className="w-full px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-red-500/15 text-emerald-600 dark:text-emerald-400 hover:text-red-500 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <FaUserCheck size={14} /> В друзьях (удалить)
+                  </button>
+                ) : isIncoming ? (
+                  <button
+                    disabled={relLoading}
+                    onClick={() => handleRelAction('accept')}
+                    className="w-full px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                  >
+                    <FaUserCheck size={14} /> Принять заявку
+                  </button>
+                ) : isOutgoing ? (
+                  <button
+                    disabled={relLoading}
+                    onClick={() => handleRelAction('cancel')}
+                    className="w-full px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-semibold flex items-center justify-center gap-2"
+                  >
+                    <FaUserTimes size={14} /> Отменить заявку
+                  </button>
+                ) : statusType === 'blocked' ? (
+                  <button
+                    disabled={relLoading}
+                    onClick={() => handleRelAction('unblock')}
+                    className="w-full px-4 py-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-sm font-semibold flex items-center justify-center gap-2"
+                  >
+                    Разблокировать
+                  </button>
+                ) : (
+                  <button
+                    disabled={relLoading}
+                    onClick={() => handleRelAction('add')}
+                    className="w-full px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-purple-600 hover:text-white text-gray-800 dark:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <FaUserPlus size={14} /> Добавить в друзья
+                  </button>
+                )}
+
+                {statusType !== 'blocked' && (
+                  <button
+                    disabled={relLoading}
+                    onClick={() => handleRelAction('block')}
+                    className="w-full px-4 py-2 rounded-xl text-xs font-medium text-gray-500 hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <FaBan size={11} /> Заблокировать
+                  </button>
+                )}
+
+                {relMessage && <p className="text-xs text-red-500 text-center">{relMessage}</p>}
               </div>
             )}
           </div>
+        </div>
+
+        {/* Interests & Skills */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+              <FaCode className="text-purple-500" /> Интересы
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {(profile.interests || []).length > 0 ? (
+                profile.interests.map((item, idx) => (
+                  <span key={idx} className="px-3 py-1 rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-300 text-xs font-semibold">
+                    {item}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-gray-500">Не указаны</span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+              <FaCode className="text-blue-500" /> Навыки
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {(profile.skills || []).length > 0 ? (
+                profile.skills.map((item, idx) => (
+                  <span key={idx} className="px-3 py-1 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-300 text-xs font-semibold">
+                    {item}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-gray-500">Не указаны</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Projects */}
+        <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+          <h2 className="text-base font-bold text-gray-900 dark:text-white mb-5">Проекты ({userProjects.length})</h2>
+          {projectsLoading ? (
+            <p className="text-sm text-gray-400 text-center py-6">Загрузка проектов...</p>
+          ) : userProjects.length === 0 ? (
+            <p className="text-sm text-gray-500 text-center py-6">Проекты пока не добавлены</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {userProjects.map((project) => {
+                const clickable = Boolean(project.is_published_in_feed && project.project_id);
+                return (
+                  <div
+                    key={project.project_id}
+                    onClick={() => clickable && navigate(`/feed/projects/${project.project_id}`)}
+                    className={`p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 transition-all ${
+                      clickable ? 'hover:border-purple-500/60 cursor-pointer' : 'opacity-80'
+                    }`}
+                  >
+                    <h3 className="font-bold text-sm text-gray-900 dark:text-white mb-1 truncate">{project.name}</h3>
+                    <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-3">
+                      {project.description || 'Описание отсутствует'}
+                    </p>
+                    <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
+                      {clickable ? 'Открыть в ленте →' : 'Приватный проект'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
     </Header>
-  )
+  );
 }

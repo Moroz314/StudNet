@@ -178,7 +178,7 @@ class RelationShipService:
             notification_type="friend_request_received",
             data={
                 "request_id": relationship.id,
-                "from_user": sender_data.model_dump(),
+                "from_user": sender_data.model_dump(mode="json"),
                 "created_at": relationship.created_at.isoformat()
             }
         )
@@ -231,7 +231,7 @@ class RelationShipService:
             target_user_id=target_user_id,
             notification_type="friend_request_cancelled",
             data={
-                "by_user": canceller_data.model_dump(),
+                "by_user": canceller_data.model_dump(mode="json"),
                 "cancelled_at": datetime.now(UTC).isoformat()
             }
         )
@@ -280,7 +280,7 @@ class RelationShipService:
             target_user_id=request_user_id,
             notification_type="friend_request_accepted",
             data={
-                "by_user": accepter_data.model_dump(),
+                "by_user": accepter_data.model_dump(mode="json"),
                 "updated_at": relationship.updated_at.isoformat()
             }
         )
@@ -324,7 +324,7 @@ class RelationShipService:
             target_user_id=request_user_id,
             notification_type="friend_request_rejected",
             data={
-                "by_user": rejector_data.model_dump()
+                "by_user": rejector_data.model_dump(mode="json")
             }
         )
 
@@ -360,7 +360,7 @@ class RelationShipService:
             target_user_id=friend_user_id,
             notification_type="friend_removed",
             data={
-                "by_user": remover_data.model_dump()
+                "by_user": remover_data.model_dump(mode="json")
             }
         )
 
@@ -417,7 +417,7 @@ class RelationShipService:
                 target_user_id=block_user_id,
                 notification_type="user_blocked_you",
                 data={
-                    "by_user": blocker_data.model_dump()
+                    "by_user": blocker_data.model_dump(mode="json")
                 }
             )
 
@@ -437,7 +437,7 @@ class RelationShipService:
             )
 
         # Проверяем, что блокировка создана текущим пользователем
-        if relationship.user_id != self.user_id:
+        if relationship.action_user_id != self.user_id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can only unblock users you have blocked"
@@ -459,7 +459,7 @@ class RelationShipService:
             target_user_id=unblock_user_id,
             notification_type="user_unblocked_you",
             data={
-                "by_user": unblocker_data.model_dump()
+                "by_user": unblocker_data.model_dump(mode="json")
             }
         )
 

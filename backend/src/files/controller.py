@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File as FastAPIFile, Form, status
+from fastapi.responses import Response
 from typing import List, Optional
 from uuid import UUID
 import json
+from urllib.parse import quote
 from ..users.auth.service.utils import verify_token
 from .service import get_file_service, FileService
 from .schemas import (
@@ -129,6 +131,24 @@ async def get_file_url(
     )
 
     return {"url": url, "expires_in": expires_in}
+
+
+@files_router.get("/{file_id}/content")
+async def get_file_content(
+        file_id: UUID,
+        file_service: FileService = Depends(get_file_service)
+):
+    """Прямой прокси-стриминг файла из S3 (резерв для браузеров при CORS/файрволе)"""
+    data, mime_type, filename = await file_service.get_file_content(file_id)
+    encoded_name = quote(filename or "file")
+    return Response(
+        content=data,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f"inline; filename*=UTF-8''{encoded_name}",
+            "Cache-Control": "public, max-age=3600",
+        },
+    )
 
 
 @files_router.get("/user/my-files", response_model=List[FileInfoResponse])

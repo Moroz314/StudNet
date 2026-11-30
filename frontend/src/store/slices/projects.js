@@ -100,9 +100,11 @@ export const updateWorkspace = createAsyncThunk(
 
 export const deleteWorkspace = createAsyncThunk(
   'projects/deleteWorkspace',
-  async (workspaceId, { rejectWithValue }) => {
+  async (arg, { rejectWithValue }) => {
     try {
-      await projectsAPI.deleteWorkspace(workspaceId);
+      const projectId = typeof arg === 'object' ? arg.projectId : undefined;
+      const workspaceId = typeof arg === 'object' ? arg.workspaceId : arg;
+      await projectsAPI.deleteWorkspace(projectId, workspaceId);
       return workspaceId;
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
@@ -169,9 +171,9 @@ export const updateParticipantStatus = createAsyncThunk(
 
 export const addWorkspaceParticipants = createAsyncThunk(
   'projects/addWorkspaceParticipants',
-  async ({ projectId, workspaceId, userIds, privileges = [] }, { rejectWithValue }) => {
+  async ({ projectId, workspaceId, userIds, role = 'other', status = 'editor' }, { rejectWithValue }) => {
     try {
-      const response = await projectsAPI.addWorkspaceParticipants(projectId, workspaceId, userIds, privileges);
+      const response = await projectsAPI.addWorkspaceParticipants(projectId, workspaceId, userIds, role, status);
       return { workspaceId, participants: response.data };
     } catch (error) {
       return rejectWithValue(error.response?.data || error.message);
@@ -441,6 +443,17 @@ const projectsSlice = createSlice({
     clearProjectFiles: (state) => {
       state.projectFiles = [];
     },
+    resetProjectsState: (state) => {
+      state.projects = [];
+      state.currentProject = null;
+      state.workspaces = [];
+      state.currentWorkspace = null;
+      state.tasks = [];
+      state.currentTask = null;
+      state.taskComments = [];
+      state.projectFiles = [];
+      state.error = null;
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -451,19 +464,15 @@ const projectsSlice = createSlice({
       })
       .addCase(createProject.fulfilled, (state, action) => {
         state.createLoading = false;
-        // Преобразуем ProjectResponse в ProjectListResponse для списка
+        const p = action.payload;
         const projectListItem = {
-          id: action.payload.id,
-          name: action.payload.name,
-          description: action.payload.description,
-          status: action.payload.status,
-          created_at: action.payload.created_at,
-          updated_at: action.payload.updated_at,
+          ...p,
           participant_count:
-            action.payload.participants_count ??
-            action.payload.participants?.length ??
-            0,
-          unread_messages_count: 0
+            p.participants_count ??
+            p.participant_count ??
+            p.participants?.length ??
+            1,
+          unread_messages_count: 0,
         };
         state.projects.unshift(projectListItem);
         state.error = null;
@@ -513,25 +522,29 @@ const projectsSlice = createSlice({
       })
       .addCase(updateProject.fulfilled, (state, action) => {
         state.isLoading = false;
-        const index = state.projects.findIndex(p => p.id === action.payload.id);
+        const p = action.payload;
+        const index = state.projects.findIndex(item => item.id === p.id);
         if (index !== -1) {
-          // Преобразуем ProjectResponse в ProjectListResponse для списка
           state.projects[index] = {
-            id: action.payload.id,
-            name: action.payload.name,
-            description: action.payload.description,
-            status: action.payload.status,
-            created_at: action.payload.created_at,
-            updated_at: action.payload.updated_at,
+            ...state.projects[index],
+            ...p,
             participant_count:
-              action.payload.participants_count ??
-              action.payload.participants?.length ??
+              p.participants_count ??
+              p.participant_count ??
+              p.participants?.length ??
+              state.projects[index].participant_count ??
               0,
-            unread_messages_count: state.projects[index].unread_messages_count || 0
+            unread_messages_count: state.projects[index].unread_messages_count || 0,
           };
         }
-        if (state.currentProject?.id === action.payload.id) {
-          state.currentProject = action.payload;
+        if (state.currentProject?.id === p.id) {
+          const prevParticipants = state.currentProject.participants;
+          const prevWorkspaces = state.currentProject.workspaces;
+          state.currentProject = {
+            ...p,
+            participants: p.participants ?? prevParticipants,
+            workspaces: p.workspaces ?? prevWorkspaces,
+          };
         }
         state.error = null;
       })
@@ -690,14 +703,20 @@ const projectsSlice = createSlice({
       })
       // Add workspace participants
       .addCase(addWorkspaceParticipants.fulfilled, (state, action) => {
+        const added = Array.isArray(action.payload.participants) ? action.payload.participants : [];
+        const mergeParticipants = (existing = []) => {
+          const map = new Map(existing.map((p) => [p.user_id, p]));
+          added.forEach((p) => map.set(p.user_id, p));
+          return Array.from(map.values());
+        };
         if (state.currentProject?.workspaces) {
-          const workspace = state.currentProject.workspaces.find(w => w.id === action.payload.workspaceId);
+          const workspace = state.currentProject.workspaces.find(w => String(w.id) === String(action.payload.workspaceId));
           if (workspace) {
-            workspace.participants = [
-              ...(workspace.participants || []),
-              ...action.payload.participants
-            ];
+            workspace.participants = mergeParticipants(workspace.participants);
           }
+        }
+        if (state.currentWorkspace && String(state.currentWorkspace.id) === String(action.payload.workspaceId)) {
+          state.currentWorkspace.participants = mergeParticipants(state.currentWorkspace.participants);
         }
         state.error = null;
       })
@@ -707,10 +726,13 @@ const projectsSlice = createSlice({
       // Fetch workspace participants
       .addCase(fetchWorkspaceParticipants.fulfilled, (state, action) => {
         if (state.currentProject?.workspaces) {
-          const workspace = state.currentProject.workspaces.find(w => w.id === action.payload.workspaceId);
+          const workspace = state.currentProject.workspaces.find(w => String(w.id) === String(action.payload.workspaceId));
           if (workspace) {
             workspace.participants = action.payload.participants;
           }
+        }
+        if (state.currentWorkspace && String(state.currentWorkspace.id) === String(action.payload.workspaceId)) {
+          state.currentWorkspace.participants = action.payload.participants;
         }
         state.error = null;
       })
@@ -719,13 +741,15 @@ const projectsSlice = createSlice({
       })
       // Remove workspace participant
       .addCase(removeWorkspaceParticipant.fulfilled, (state, action) => {
+        const filterOut = (list = []) => list.filter(p => String(p.user_id) !== String(action.payload.participantUserId));
         if (state.currentProject?.workspaces) {
-          const workspace = state.currentProject.workspaces.find(w => w.id === action.payload.workspaceId);
+          const workspace = state.currentProject.workspaces.find(w => String(w.id) === String(action.payload.workspaceId));
           if (workspace && workspace.participants) {
-            workspace.participants = workspace.participants.filter(
-              p => p.user_id !== action.payload.participantUserId
-            );
+            workspace.participants = filterOut(workspace.participants);
           }
+        }
+        if (state.currentWorkspace && String(state.currentWorkspace.id) === String(action.payload.workspaceId) && state.currentWorkspace.participants) {
+          state.currentWorkspace.participants = filterOut(state.currentWorkspace.participants);
         }
         state.error = null;
       })
@@ -794,19 +818,19 @@ const projectsSlice = createSlice({
       .addCase(updateTask.fulfilled, (state, action) => {
         const index = state.tasks.findIndex(t => t.id === action.payload.id);
         if (index !== -1) {
-          state.tasks[index] = action.payload;
+          state.tasks[index] = { ...state.tasks[index], ...action.payload };
         }
         if (state.currentProject?.workspaces) {
           const workspace = state.currentProject.workspaces.find(w => w.id === action.payload.workspace_id);
-          if (workspace) {
-            const taskIndex = workspace.tasks?.findIndex(t => t.id === action.payload.id);
+          if (workspace && Array.isArray(workspace.tasks)) {
+            const taskIndex = workspace.tasks.findIndex(t => t.id === action.payload.id);
             if (taskIndex !== -1) {
-              workspace.tasks[taskIndex] = action.payload;
+              workspace.tasks[taskIndex] = { ...workspace.tasks[taskIndex], ...action.payload };
             }
           }
         }
         if (state.currentTask?.id === action.payload.id) {
-          state.currentTask = action.payload;
+          state.currentTask = { ...state.currentTask, ...action.payload };
         }
         state.error = null;
       })
@@ -924,6 +948,14 @@ const projectsSlice = createSlice({
   },
 });
 
-export const { clearProjectsError, clearCurrentProject, setCurrentWorkspace, clearCurrentTask, clearTaskComments, clearProjectFiles } = projectsSlice.actions;
+export const {
+  clearProjectsError,
+  clearCurrentProject,
+  setCurrentWorkspace,
+  clearCurrentTask,
+  clearTaskComments,
+  clearProjectFiles,
+  resetProjectsState,
+} = projectsSlice.actions;
 
 export default projectsSlice.reducer;

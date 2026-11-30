@@ -1,32 +1,28 @@
 from fastapi import APIRouter, WebSocket, Depends, HTTPException, Query, UploadFile, File, status
-from sqlalchemy.orm import Session
 from .schemas import *
-from .chat_service import get_chat_service, build_chat_service, ChatService
+from .chat_service import get_chat_service, handle_ws_connection, ChatService
 from ..auth.service.utils import verify_token, decode_token
-from ...database.core import get_db
 from uuid import UUID
-from typing import List, Set, Optional
+from typing import List, Set, Optional, Dict
 
 chat_router = APIRouter(tags=['Chats'])
 
 
-# ============ WEBSOCKET (только для событий реального времени) ============
+# ============ WEBSOCKET (БЕЗ удержания DB-сессии!) ============
 
 @chat_router.websocket("/ws")
 async def global_websocket_endpoint(
         websocket: WebSocket,
         token: str = Query(None),
         user_agent: str = Query(None),
-        db: Session = Depends(get_db),
 ):
     """
-    WebSocket endpoint только для событий реального времени:
-    - печать сообщения (user_typing, user_stop_typing)
-    - прочтение сообщений (message_read, messages_read)
-    - лайки (like_message, unlike_message)
-    - статус присутствия (get_presence)
-
-    Отправка сообщений осуществляется через REST API.
+    WebSocket endpoint для событий реального времени:
+    - печать (user_typing, user_stop_typing)
+    - прочтение (message_read, messages_read)
+    - реакции и лайки (react_message, like_message, unlike_message)
+    - статус присутствия (presence_snapshot, user_presence, get_presence)
+    - совместная работа в воркспейсе (доски, документы, задачи)
     """
     if not token:
         await websocket.close(code=4000, reason="Missing token")
@@ -44,8 +40,7 @@ async def global_websocket_endpoint(
         "device_type": "web",
     }
 
-    chat_service = build_chat_service(db, user_id)
-    await chat_service.handle_ws(websocket, user_id, device_info)
+    await handle_ws_connection(websocket, user_id, device_info)
 
 
 # ============ REST API ДЛЯ ЧАТОВ ============
@@ -55,7 +50,6 @@ async def get_user_chats(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token),
 ):
-    """Получить все чаты пользователя"""
     return await chat_service.get_user_chats(user_id)
 
 
@@ -65,7 +59,6 @@ async def create_chat(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token),
 ):
-    """Создать новый чат"""
     return await chat_service.create_chat(chat_data, user_id)
 
 
@@ -78,6 +71,37 @@ async def get_chat(
     return await chat_service.get_chat(user_id, chat_id)
 
 
+@chat_router.patch("/chats/{chat_id}", response_model=ChatDTO)
+async def update_chat(
+        chat_id: UUID,
+        update_data: ChatUpdate,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    """Обновить название или описание группового чата"""
+    return await chat_service.update_chat(user_id, chat_id, update_data)
+
+
+@chat_router.delete("/chats/{chat_id}")
+async def delete_chat(
+        chat_id: UUID,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    """Удалить чат"""
+    return await chat_service.delete_chat(user_id, chat_id)
+
+
+@chat_router.post("/chats/{chat_id}/leave")
+async def leave_chat(
+        chat_id: UUID,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    """Покинуть групповой чат"""
+    return await chat_service.leave_chat(user_id, chat_id)
+
+
 # ============ REST API ДЛЯ СООБЩЕНИЙ ============
 
 @chat_router.post("/chats/{chat_id}/messages/text", response_model=MessageDTO)
@@ -87,17 +111,11 @@ async def send_text_message(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """
-    Отправить текстовое сообщение в чат.
-    Поддерживает ответы на сообщения и пересылку.
-    """
-    # Убеждаемся, что chat_id в пути совпадает с chat_id в теле запроса
     if message_data.chat_id != chat_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Chat ID in path must match chat_id in request body"
         )
-
     return await chat_service.send_text_message_rest(message_data, user_id)
 
 
@@ -110,10 +128,6 @@ async def send_media_message(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """
-    Отправить медиа-сообщение (фото, видео, файлы) в чат.
-    Все файлы загружаются в S3 bucket 'media-bucket'.
-    """
     return await chat_service.send_media_message_rest(
         chat_id=chat_id,
         sender_id=user_id,
@@ -123,16 +137,32 @@ async def send_media_message(
     )
 
 
+@chat_router.post("/chats/{chat_id}/messages/voice", response_model=MessageDTO)
+async def send_voice_message(
+        chat_id: UUID,
+        file: UploadFile = File(..., description="Voice recording audio file"),
+        duration: int = Query(0, ge=0, le=3600),
+        reply_to_message_id: Optional[int] = Query(None),
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    """Отправить голосовое сообщение в чат"""
+    return await chat_service.send_voice_message_rest(
+        chat_id=chat_id,
+        sender_id=user_id,
+        file=file,
+        duration=duration,
+        reply_to_message_id=reply_to_message_id
+    )
+
+
 @chat_router.post("/chats/{chat_id}/messages/forward", response_model=Dict)
 async def forward_messages(
-        chat_id: UUID,  # Целевой чат
+        chat_id: UUID,
         forward_data: ForwardRequest,
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """
-    Переслать сообщения в указанные чаты.
-    """
     return await chat_service.forward_messages_rest(forward_data, user_id)
 
 
@@ -144,8 +174,38 @@ async def get_chat_messages(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Получить сообщения чата с пагинацией"""
     return await chat_service.get_chat_messages(chat_id, user_id, limit, offset)
+
+
+@chat_router.delete("/chats/{chat_id}/messages")
+async def clear_chat_history(
+        chat_id: UUID,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    """Очистить историю чата"""
+    return await chat_service.clear_chat_history(user_id, chat_id)
+
+
+@chat_router.get("/chats/{chat_id}/messages/search", response_model=List[MessageDTO])
+async def search_messages(
+        chat_id: UUID,
+        query: str = Query(..., min_length=1),
+        limit: int = Query(50, ge=1, le=100),
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    return await chat_service.search_messages(chat_id, user_id, query, limit)
+
+
+@chat_router.get("/chats/{chat_id}/pinned", response_model=List[MessageDTO])
+async def get_pinned_messages(
+        chat_id: UUID,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    """Получить закреплённые сообщения чата"""
+    return await chat_service.get_pinned_messages(user_id, chat_id)
 
 
 @chat_router.get("/chats/{chat_id}/messages/{message_id}/replies", response_model=List[MessageDTO])
@@ -157,7 +217,6 @@ async def get_message_replies(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Получить ответы на конкретное сообщение"""
     return await chat_service.get_message_replies(message_id, user_id, limit, offset)
 
 
@@ -169,8 +228,7 @@ async def edit_message(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Редактировать сообщение"""
-    return await chat_service.edit_message(message_id, user_id, message_edit.content)
+    return await chat_service.edit_message(message_id, user_id, message_edit.content, chat_id=chat_id)
 
 
 @chat_router.delete("/chats/{chat_id}/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -180,23 +238,44 @@ async def delete_message(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Удалить сообщение"""
-    success = await chat_service.delete_message(message_id, user_id)
+    success = await chat_service.delete_message(message_id, user_id, chat_id=chat_id)
     if not success:
         raise HTTPException(status_code=500, detail="Ошибка при удалении сообщения")
     return None
 
 
-@chat_router.get("/chats/{chat_id}/messages/search", response_model=List[MessageDTO])
-async def search_messages(
+# ============ РЕАКЦИИ И ЗАКРЕПЛЕНИЕ ============
+
+@chat_router.post("/chats/{chat_id}/messages/{message_id}/react")
+async def react_message(
         chat_id: UUID,
-        query: str = Query(..., min_length=1),
-        limit: int = Query(50, ge=1, le=100),
+        message_id: int,
+        body: ReactionToggleRequest,
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Поиск сообщений в чате"""
-    return await chat_service.search_messages(chat_id, user_id, query, limit)
+    """Поставить или убрать эмодзи-реакцию на сообщение"""
+    return await chat_service.toggle_reaction(user_id, message_id, chat_id, body.emoji)
+
+
+@chat_router.post("/chats/{chat_id}/messages/{message_id}/pin", response_model=MessageDTO)
+async def pin_message(
+        chat_id: UUID,
+        message_id: int,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    return await chat_service.set_pin_state(user_id, message_id, chat_id, True)
+
+
+@chat_router.delete("/chats/{chat_id}/messages/{message_id}/pin", response_model=MessageDTO)
+async def unpin_message(
+        chat_id: UUID,
+        message_id: int,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    return await chat_service.set_pin_state(user_id, message_id, chat_id, False)
 
 
 # ============ REST API ДЛЯ УЧАСТНИКОВ ЧАТА ============
@@ -208,9 +287,29 @@ async def add_users_to_chat(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Добавить пользователей в чат (только для админов/владельцев)"""
     await chat_service.add_users_to_chat(chat_id, user_id, user_ids)
     return {"message": "Пользователи успешно добавлены в чат"}
+
+
+@chat_router.delete("/chats/{chat_id}/users/{target_user_id}")
+async def remove_user_from_chat(
+        chat_id: UUID,
+        target_user_id: int,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    return await chat_service.remove_user_from_chat(user_id, chat_id, target_user_id)
+
+
+@chat_router.patch("/chats/{chat_id}/users/{target_user_id}")
+async def update_participant_role(
+        chat_id: UUID,
+        target_user_id: int,
+        body: ParticipantRoleUpdate,
+        chat_service: ChatService = Depends(get_chat_service),
+        user_id: int = Depends(verify_token)
+):
+    return await chat_service.update_participant_role(user_id, chat_id, target_user_id, body.role)
 
 
 @chat_router.get("/chats/{chat_id}/participants", response_model=ChatWithParticipantsDTO)
@@ -219,15 +318,8 @@ async def get_chat_participants(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Получить список участников чата"""
     participants = await chat_service.get_chat_participants(user_id=user_id, chat_id=chat_id)
-    # Получаем информацию о чате
-    chats = await chat_service.get_user_chats(user_id)
-    chat = next((c for c in chats if c.id == chat_id), None)
-    if not chat:
-        raise HTTPException(status_code=404, detail="Chat not found")
-
-    # Создаем DTO с участниками
+    chat = await chat_service.get_chat(user_id, chat_id)
     return ChatWithParticipantsDTO(
         **chat.model_dump(),
         participants=participants
@@ -244,11 +336,6 @@ async def mark_chat_as_read(
         message_ids: list[int] = Query(default=[]),
         mark_all: bool = False
 ):
-    """
-    Отметить сообщения в чате как прочитанные.
-    - Если mark_all=True, отмечаются все непрочитанные сообщения
-    - Иначе отмечаются только сообщения из message_ids
-    """
     await chat_service.mark_chat_messages_as_read(user_id, chat_id, message_ids, mark_all=mark_all)
     return {"message": "Сообщения отмечены как прочитанные"}
 
@@ -259,7 +346,6 @@ async def mark_message_as_read(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Отметить конкретное сообщение как прочитанное"""
     await chat_service.mark_message_as_read(user_id, message_id)
     return {"message": "Сообщение отмечено как прочитанное"}
 
@@ -273,7 +359,6 @@ async def like_message(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Поставить лайк сообщению"""
     return await chat_service.like_message(user_id, message_id, chat_id)
 
 
@@ -284,5 +369,4 @@ async def unlike_message(
         chat_service: ChatService = Depends(get_chat_service),
         user_id: int = Depends(verify_token)
 ):
-    """Убрать лайк с сообщения"""
     return await chat_service.unlike_message(user_id, message_id, chat_id)

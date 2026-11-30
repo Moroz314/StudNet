@@ -8,6 +8,15 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || `http://${defaultHost}:8000
 const MINIO_INTERNAL_ORIGIN = 'http://minio:9000';
 const MINIO_PUBLIC_ORIGIN = import.meta.env.VITE_S3_PUBLIC_URL || `http://${defaultHost}:9100`;
 
+const URL_FIELD_NAMES = new Set([
+  'url',
+  'avatar',
+  'avatar_url',
+  'avatar_path',
+  'download_url',
+  'preview_url',
+]);
+
 export const normalizeAssetUrl = (rawUrl) => {
   if (!rawUrl || typeof rawUrl !== 'string') return rawUrl;
 
@@ -15,28 +24,31 @@ export const normalizeAssetUrl = (rawUrl) => {
     return rawUrl.replace(MINIO_INTERNAL_ORIGIN, MINIO_PUBLIC_ORIGIN);
   }
 
-  if (rawUrl.startsWith('/')) {
+  if (rawUrl.startsWith('/files/') || rawUrl.startsWith('/static/') || rawUrl.startsWith('/media/')) {
     return `${API_BASE_URL}${rawUrl}`;
   }
 
   return rawUrl;
 };
 
-const normalizeResponseUrls = (value) => {
+const normalizeResponseUrls = (value, fieldName = '') => {
   if (Array.isArray(value)) {
-    return value.map(normalizeResponseUrls);
+    return value.map((item) => normalizeResponseUrls(item, fieldName));
   }
 
   if (value && typeof value === 'object') {
     const next = {};
     Object.entries(value).forEach(([k, v]) => {
-      next[k] = normalizeResponseUrls(v);
+      next[k] = normalizeResponseUrls(v, k);
     });
     return next;
   }
 
   if (typeof value === 'string') {
-    return normalizeAssetUrl(value);
+    if (value.startsWith(MINIO_INTERNAL_ORIGIN) || URL_FIELD_NAMES.has(fieldName)) {
+      return normalizeAssetUrl(value);
+    }
+    return value;
   }
 
   return value;
@@ -152,49 +164,33 @@ const apiFile = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
-    
+    const token = localStorage.getItem('token') || localStorage.getItem('access_token');
     if (token) {
-      console.log('🔐 Adding token to request:', config.url, 'Token:', token.substring(0, 20) + '...');
       config.headers.Authorization = `Bearer ${token}`;
-    } else {
-      console.warn('⚠️ No token found for request:', config.url);
     }
-    
     return config;
   },
-  (error) => {
-    console.error('❌ Request interceptor error:', error);
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 apiFile.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('token');
-    
+    const token = localStorage.getItem('token') || localStorage.getItem('access_token');
     if (token) {
-      console.log('🔐 Adding token to file upload:', config.url);
       config.headers.Authorization = `Bearer ${token}`;
     }
-    
     if (config.headers['Content-Type']) {
       delete config.headers['Content-Type'];
     }
-    
     return config;
   },
-  (error) => {
-    console.error('❌ File request interceptor error:', error);
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
 const responseInterceptor = (response) => {
   if (response?.data !== undefined) {
     response.data = normalizeResponseUrls(response.data);
   }
-  console.log('✅ Response success:', response.config.url, response.status);
   return response;
 };
 
@@ -253,6 +249,7 @@ export const authAPI = {
 
 export const profileAPI = {
   createProf: (data) => api.post('/user/profile', data),
+  editProfile: (data) => api.put('/user/profile', data),
   getProfile: () => api.get('/user/profile/personal'),
   getUserProfile: (user_id) => 
     api.get(`/user/profile?user_id=${user_id}`),
@@ -334,6 +331,7 @@ export const projectsAPI = {
     const queryParams = new URLSearchParams();
     
     if (params.status != null && params.status !== '') queryParams.append('status', params.status);
+    if (params.category != null && params.category !== '') queryParams.append('category', params.category);
     if (params.search != null && params.search !== '') queryParams.append('search', params.search);
     if (params.limit != null) queryParams.append('limit', String(params.limit));
     if (params.offset != null) queryParams.append('offset', String(params.offset));
@@ -347,6 +345,7 @@ export const projectsAPI = {
   getProject: (projectId) => api.get(`/projects/${projectId}`),
   updateProject: (projectId, projectData) => api.patch(`/projects/${projectId}`, projectData),
   deleteProject: (projectId) => api.delete(`/projects/${projectId}/archive`),
+  deleteProjectPermanent: (projectId) => api.delete(`/projects/${projectId}`),
   restoreProject: (projectId) => api.post(`/projects/${projectId}/restore`),
   
   // Workspace methods
@@ -359,23 +358,30 @@ export const projectsAPI = {
     api.delete(`/projects/${projectId}/workspaces/${workspaceId}`),
   getWorkspaceParticipants: (projectId, workspaceId) =>
     api.get(`/projects/${projectId}/workspaces/${workspaceId}/participants`),
-  addWorkspaceParticipants: (projectId, workspaceId, userIds, privileges = []) =>
-    api.post(`/projects/${projectId}/workspaces/${workspaceId}/participants`, { user_ids: userIds, privileges }),
+  addWorkspaceParticipants: (projectId, workspaceId, userIds, role = 'other', status = 'editor') =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/participants`, { user_ids: userIds, role, status }),
   removeWorkspaceParticipants: (projectId, workspaceId, participantUserIds) => {
     const ids = Array.isArray(participantUserIds) ? participantUserIds : [participantUserIds];
     const qs = ids.map((id) => `participant_user_ids=${encodeURIComponent(id)}`).join('&');
     return api.delete(`/projects/${projectId}/workspaces/${workspaceId}/participants${qs ? `?${qs}` : ''}`);
   },
+  removeWorkspaceParticipant: (projectId, workspaceId, userId) => {
+    const qs = `participant_user_ids=${encodeURIComponent(userId)}`;
+    return api.delete(`/projects/${projectId}/workspaces/${workspaceId}/participants?${qs}`);
+  },
 
   // Participant methods
-  addProjectParticipants: (projectId, userIds) => api.post(`/projects/${projectId}/participants`, { user_ids: userIds }),
+  addProjectParticipants: (projectId, userIds) => api.post(`/projects/${projectId}/invitations`, { user_ids: userIds, role: 'other', permission_level: 'editor' }),
   getProjectParticipants: (projectId) => api.get(`/projects/${projectId}/participants`),
   removeProjectParticipants: (projectId, participantUserIds) => {
     const ids = Array.isArray(participantUserIds) ? participantUserIds : [participantUserIds];
     const qs = ids.map((id) => `participant_user_ids=${encodeURIComponent(id)}`).join('&');
     return api.delete(`/projects/${projectId}/participants${qs ? `?${qs}` : ''}`);
   },
-  updateParticipant: (projectId, participantUserId, data) => api.patch(`/projects/${projectId}/participants/${participantUserId}`, data),
+  updateParticipant: (projectId, participantUserId, data) =>
+    api.patch(`/projects/${projectId}/participants/${participantUserId}`, typeof data === 'string' ? { status: data } : data),
+  updateParticipantStatus: (projectId, participantUserId, data) =>
+    api.patch(`/projects/${projectId}/participants/${participantUserId}`, typeof data === 'string' ? { status: data } : data),
   leaveProject: (projectId) => api.delete(`/projects/${projectId}/leave`),
   
   // Invitations (project join flow)
@@ -736,6 +742,29 @@ export const chatAPI = {
 
   unlikeMessage: (chatId, messageId) =>
     api.post(`/chats/${chatId}/messages/${messageId}/unlike`),
+
+  // Telegram / WhatsApp Pro Chat APIs
+  sendVoiceMessage: (chatId, formData, { duration = 0, reply_to_message_id = null } = {}) => {
+    const params = { duration };
+    if (reply_to_message_id) params.reply_to_message_id = reply_to_message_id;
+    return apiFile.post(`/chats/${chatId}/messages/voice`, formData, { params });
+  },
+  toggleReaction: (chatId, messageId, emoji) =>
+    api.post(`/chats/${chatId}/messages/${messageId}/react`, { emoji }),
+  pinMessage: (chatId, messageId) =>
+    api.post(`/chats/${chatId}/messages/${messageId}/pin`),
+  unpinMessage: (chatId, messageId) =>
+    api.delete(`/chats/${chatId}/messages/${messageId}/pin`),
+  getPinnedMessages: (chatId) =>
+    api.get(`/chats/${chatId}/pinned`),
+  updateChat: (chatId, data) =>
+    api.patch(`/chats/${chatId}`, data),
+  deleteChat: (chatId) =>
+    api.delete(`/chats/${chatId}`),
+  leaveChat: (chatId) =>
+    api.post(`/chats/${chatId}/leave`),
+  updateParticipantRole: (chatId, targetUserId, role) =>
+    api.patch(`/chats/${chatId}/users/${targetUserId}`, { role }),
 };
 
 export const channelAPI = {
@@ -849,6 +878,88 @@ export const filesAPI = {
     query.append('limit', limit);
     return api.get(`/files/user/my-files?${query.toString()}`);
   },
+  getFileContentUrl: (fileId) => `${API_BASE_URL}/files/${fileId}/content`,
 };
 
+// Workspace Studio API (Whiteboards, Wiki Docs, Code Snippets, Polls, Activity)
+export const studioAPI = {
+  // Whiteboards
+  listBoards: (projectId, workspaceId) =>
+    api.get(`/projects/${projectId}/workspaces/${workspaceId}/boards`),
+  createBoard: (projectId, workspaceId, data) =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/boards`, data),
+  getBoard: (projectId, workspaceId, boardId) =>
+    api.get(`/projects/${projectId}/workspaces/${workspaceId}/boards/${boardId}`),
+  updateBoard: (projectId, workspaceId, boardId, data) =>
+    api.put(`/projects/${projectId}/workspaces/${workspaceId}/boards/${boardId}`, data),
+  deleteBoard: (projectId, workspaceId, boardId) =>
+    api.delete(`/projects/${projectId}/workspaces/${workspaceId}/boards/${boardId}`),
+
+  // Wiki / Docs
+  listDocs: (projectId, workspaceId) =>
+    api.get(`/projects/${projectId}/workspaces/${workspaceId}/docs`),
+  createDoc: (projectId, workspaceId, data) =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/docs`, data),
+  updateDoc: (projectId, workspaceId, docId, data) =>
+    api.put(`/projects/${projectId}/workspaces/${workspaceId}/docs/${docId}`, data),
+  deleteDoc: (projectId, workspaceId, docId) =>
+    api.delete(`/projects/${projectId}/workspaces/${workspaceId}/docs/${docId}`),
+
+  // Code Snippets
+  listSnippets: (projectId, workspaceId) =>
+    api.get(`/projects/${projectId}/workspaces/${workspaceId}/snippets`),
+  createSnippet: (projectId, workspaceId, data) =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/snippets`, data),
+  updateSnippet: (projectId, workspaceId, snippetId, data) =>
+    api.put(`/projects/${projectId}/workspaces/${workspaceId}/snippets/${snippetId}`, data),
+  deleteSnippet: (projectId, workspaceId, snippetId) =>
+    api.delete(`/projects/${projectId}/workspaces/${workspaceId}/snippets/${snippetId}`),
+
+  // Polls
+  listPolls: (projectId, workspaceId) =>
+    api.get(`/projects/${projectId}/workspaces/${workspaceId}/polls`),
+  createPoll: (projectId, workspaceId, data) =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/polls`, data),
+  votePoll: (projectId, workspaceId, pollId, optionId) =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/polls/${pollId}/vote`, { option_id: optionId }),
+  closePoll: (projectId, workspaceId, pollId) =>
+    api.post(`/projects/${projectId}/workspaces/${workspaceId}/polls/${pollId}/close`),
+  deletePoll: (projectId, workspaceId, pollId) =>
+    api.delete(`/projects/${projectId}/workspaces/${workspaceId}/polls/${pollId}`),
+
+  // Activity Feed
+  listActivity: (projectId, workspaceId, limit = 40) =>
+    api.get(`/projects/${projectId}/workspaces/${workspaceId}/activity?limit=${limit}`),
+};
+
+// Championships / Hackathons API
+export const championshipsAPI = {
+  getChampionships: (params = {}) => {
+    const query = new URLSearchParams();
+    if (params.status) query.append('status', params.status);
+    if (params.search) query.append('search', params.search);
+    if (params.limit) query.append('limit', params.limit);
+    if (params.offset) query.append('offset', params.offset);
+    const qs = query.toString();
+    return api.get(`/championships/${qs ? `?${qs}` : ''}`);
+  },
+  getChampionship: (championshipId) => api.get(`/championships/${championshipId}`),
+  createChampionship: (data) => api.post('/championships/', data),
+  updateChampionship: (championshipId, data) => api.patch(`/championships/${championshipId}`, data),
+  deleteChampionship: (championshipId) => api.delete(`/championships/${championshipId}`),
+  getSolutions: (championshipId) => api.get(`/championships/${championshipId}/solutions`),
+  submitSolution: (championshipId, projectId) =>
+    api.post(`/championships/${championshipId}/solutions`, { project_id: projectId }),
+  selectWinners: (championshipId, winnerSolutionIds) =>
+    api.post(`/championships/${championshipId}/select-winners`, { winner_solution_ids: winnerSolutionIds }),
+  getMySolutions: (limit = 20, offset = 0) =>
+    api.get(`/championships/my/solutions?limit=${limit}&offset=${offset}`),
+  getMyChampionships: (status = null, limit = 20, offset = 0) => {
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status) query.append('status', status);
+    return api.get(`/championships/my/championships?${query.toString()}`);
+  },
+};
+
+export { API_BASE_URL, MINIO_PUBLIC_ORIGIN };
 export default api;

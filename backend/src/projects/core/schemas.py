@@ -331,14 +331,14 @@ class ProjectFilter(BaseModel):
     status: Optional[ProjectStatus] = None
     tags: Optional[List[str]] = None
     category: Optional[ProjectCategory] = None
-    search: Optional[str] = Field(None, min_length=2, description="Поиск по названию и описанию")
+    search: Optional[str] = Field(None, min_length=1, description="Поиск по названию и описанию")
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
 
 
 class WorkspaceFilter(BaseModel):
     is_main: Optional[bool] = None
-    search: Optional[str] = Field(None, min_length=2, description="Поиск по названию и описанию")
+    search: Optional[str] = Field(None, min_length=1, description="Поиск по названию и описанию")
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
 
@@ -347,7 +347,7 @@ class ParticipantFilter(BaseModel):
     status: Optional[List[ProjectParticipantStatus]] = None
     role: Optional[List[ProjectRole]] = None
     workspace_id: Optional[UUID] = None
-    search: Optional[str] = Field(None, min_length=2, description="Поиск по имени пользователя")
+    search: Optional[str] = Field(None, min_length=1, description="Поиск по имени пользователя")
     limit: int = Field(default=50, ge=1, le=200)
     offset: int = Field(default=0, ge=0)
 

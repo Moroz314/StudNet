@@ -1,6 +1,5 @@
 from fastapi import FastAPI
 
-from .projects.championships.service import ChampionshipService
 from .users.auth.controller import auth_router
 from .users.profile.controller import profile_router
 from .users.chat.controller import chat_router
@@ -12,8 +11,9 @@ from .projects.tasks.controller import tasks_router
 from .projects.channel.controller import channel_router
 from .projects.feed.controller import feed_router
 from .projects.announcements.controller import announcement_router
-from .files.controller import files_router
 from .projects.championships.controller import championship_router
+from .projects.studio.controller import studio_router
+from .files.controller import files_router
 
 
 def register_routers(app: FastAPI):
@@ -30,3 +30,4 @@ def register_routers(app: FastAPI):
     app.include_router(announcement_router)
     app.include_router(files_router)
     app.include_router(championship_router)
+    app.include_router(studio_router)

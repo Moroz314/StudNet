@@ -1,607 +1,397 @@
-import React, { useState } from 'react'
-import Header from '../../../ui/Header'
-import { FaUser, FaGithub, FaTelegram, FaVk, FaInstagram, FaUniversity } from "react-icons/fa";
+import React, { useState } from 'react';
+import Header from '../../../ui/Header';
+import { FaUser, FaGithub, FaTelegram, FaVk, FaInstagram, FaUniversity } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { createProfile, fetchProfile, uploadAvatar } from '../../../store/slices/profile'
- 
+import { createProfile, fetchProfile, uploadAvatar } from '../../../store/slices/profile';
+import { formatApiError } from '../../../services/api';
 
 export default function Registration_profile() {
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+
   const [isDragOver, setIsDragOver] = useState(false);
   const [avatar, setAvatar] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
-  const [uploading, setUploading] = useState(false);
-  const navigate = useNavigate();
-  const dispatch = useDispatch()
-
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    const file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) {
-      handleAvatarChange({ target: { files: [file] } });
-    }
-  };
-
-  const handleAvatarChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setAvatar(file);
-      // Создаем превью
-      const reader = new FileReader();
-      reader.onload = (e) => setAvatarPreview(e.target.result);
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const UploadAvatar = async () => {
-    if (!avatar) return null;
-    
-    const formData = new FormData();
-    formData.append('avatar', avatar);
-    
-    try {
-      setUploading(true);
-      const response = await dispatch(uploadAvatar(formData)).unwrap();
-      console.log('Аватар загружен успешно:', response);
-      return response;
-    } catch (error) {
-      console.error('Ошибка загрузки аватарки:', error);
-      throw error;
-    } finally {
-      setUploading(false);
-    }
-  };
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
   const [formData, setFormData] = useState({
     name: '',
     lastname: '',
     username: '',
-    avatar_path: '', // Только строка с путем к файлу
     birth_date: '',
     university: '',
     faculty: '',
-    course: 0,
+    course: 1,
     info: '',
-    links: [],
     interests: [],
     skills: [],
   });
 
-  // Остальные состояния...
-  const [tempLinks, setTempLinks] = useState({
-    github: '', telegram: '', vk: '', instagram: ''
-  });
+  const [tempLinks, setTempLinks] = useState({ github: '', telegram: '', vk: '', instagram: '' });
   const [newInterest, setNewInterest] = useState('');
   const [newSkill, setNewSkill] = useState('');
 
-  // Обработчики остаются без изменений...
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleSocialChange = (e) => {
-    const { name, value } = e.target;
-    setTempLinks(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleDateChange = (e) => {
-    setFormData(prev => ({ ...prev, birth_date: e.target.value }));
-  };
-
-  const addInterest = () => {
-    if (newInterest.trim() && !formData.interests.includes(newInterest.trim())) {
-      setFormData(prev => ({
-        ...prev,
-        interests: [...prev.interests, newInterest.trim()]
-      }));
-      setNewInterest('');
+  const handleAvatarChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Размер аватара не должен превышать 5 МБ');
+      return;
     }
+    setAvatar(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => setAvatarPreview(ev.target.result);
+    reader.readAsDataURL(file);
   };
 
-  const removeInterest = (interestToRemove) => {
-    setFormData(prev => ({
-      ...prev,
-      interests: prev.interests.filter(interest => interest !== interestToRemove)
-    }));
+  const addTag = (field, value, setter) => {
+    const cleaned = value.trim();
+    if (!cleaned || formData[field].includes(cleaned)) return;
+    setFormData((p) => ({ ...p, [field]: [...p[field], cleaned] }));
+    setter('');
   };
 
-  const addSkill = () => {
-    if (newSkill.trim() && !formData.skills.includes(newSkill.trim())) {
-      setFormData(prev => ({
-        ...prev,
-        skills: [...prev.skills, newSkill.trim()]
-      }));
-      setNewSkill('');
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (!formData.birth_date) {
+      setError('Укажите дату рождения');
+      return;
     }
-  };
 
-  const removeSkill = (skillToRemove) => {
-    setFormData(prev => ({
-      ...prev,
-      skills: prev.skills.filter(skill => skill !== skillToRemove)
-    }));
-  };
+    setSubmitting(true);
+    try {
+      const links = [tempLinks.github, tempLinks.telegram, tempLinks.vk, tempLinks.instagram]
+        .map((s) => s.trim())
+        .filter(Boolean);
 
-  const prepareLinksForSubmit = () => {
-    const linksArray = [];
-    if (tempLinks.github.trim()) linksArray.push(tempLinks.github.trim());
-    if (tempLinks.telegram.trim()) linksArray.push(tempLinks.telegram.trim());
-    if (tempLinks.vk.trim()) linksArray.push(tempLinks.vk.trim());
-    if (tempLinks.instagram.trim()) linksArray.push(tempLinks.instagram.trim());
-    return linksArray;
-  };
+      await dispatch(
+        createProfile({
+          name: formData.name.trim(),
+          lastname: formData.lastname.trim(),
+          username: formData.username.trim().replace(/^@+/, ''),
+          birth_date: formData.birth_date,
+          university: formData.university.trim(),
+          faculty: formData.faculty.trim(),
+          course: Number(formData.course) || 1,
+          info: formData.info.trim(),
+          links,
+          interests: formData.interests,
+          skills: formData.skills,
+        })
+      ).unwrap();
 
-const handleSubmit = async (e) => {
-  e.preventDefault();
-  
-  try {
-    setUploading(true);
-
-    // 1. Сначала создаем профиль (без avatar_path) — backend хранит связь через avatar_file_id
-    const profileData = {
-      name: formData.name,
-      lastname: formData.lastname,
-      username: formData.username,
-      birth_date: formData.birth_date,
-      university: formData.university,
-      faculty: formData.faculty,
-      course: formData.course,
-      info: formData.info,
-      links: prepareLinksForSubmit(),
-      interests: formData.interests,
-      skills: formData.skills,
-    };
-
-    console.log('Создаем профиль с данными:', profileData);
-    
-    await dispatch(createProfile(profileData)).unwrap();
-    console.log('Профиль создан');
-
-    // 2. После создания профиля загружаем аватар (если выбран)
-    if (avatar) {
-      try {
-        console.log('Загружаем аватар после создания профиля...');
-        await UploadAvatar();
-      } catch (avatarError) {
-        console.error('Ошибка загрузки аватарки:', avatarError);
-        alert('Профиль создан, но аватарку не удалось загрузить');
+      if (avatar) {
+        try {
+          const fd = new FormData();
+          fd.append('avatar', avatar);
+          await dispatch(uploadAvatar(fd)).unwrap();
+        } catch (avErr) {
+          console.warn('Avatar upload warning:', avErr);
+        }
       }
-    }
 
-    // 3. Подтягиваем актуальный профиль (с avatar_url)
-    const profileResponse = await dispatch(fetchProfile()).unwrap();
-    
-    localStorage.setItem('profile', JSON.stringify(profileResponse));
-    alert('Профиль успешно создан!');
-    navigate('/profile');
-    
-  } catch (error) {
-    console.error('Ошибка создания профиля:', error);
-    console.error('Детали ошибки:', error.response?.data);
-    
-    // Более информативное сообщение об ошибке
-    let errorMessage = 'Ошибка при создании профиля';
-    if (error.response?.data?.detail) {
-      if (Array.isArray(error.response.data.detail)) {
-        errorMessage = error.response.data.detail.map(err => err.msg).join(', ');
-      } else {
-        errorMessage = error.response.data.detail;
-      }
-    } else if (error.message) {
-      errorMessage = error.message;
-    }
-    
-    alert(errorMessage);
-  } finally {
-    setUploading(false);
-  }
-};
-
-  const handleKeyPress = (e, callback) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      callback();
+      await dispatch(fetchProfile()).unwrap();
+      navigate('/profile', { replace: true });
+    } catch (err) {
+      setError(formatApiError(err, 'Ошибка при создании профиля'));
+    } finally {
+      setSubmitting(false);
     }
   };
+
+  const inputCls =
+    'w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500';
 
   return (
     <Header>
-      <div className="bg-black py-8">
-        <div className="max-w-4xl mx-auto">
-          {/* Заголовок */}
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-white mb-2">Создание профиля</h1>
-            <p className="text-gray-400">Заполните информацию о себе</p>
+      <div className="max-w-3xl mx-auto py-4 space-y-6">
+        <div className="text-center">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white mb-1">Создание профиля</h1>
+          <p className="text-sm text-gray-500">Заполните данные, чтобы находить команды и участвовать в проектах</p>
+        </div>
+
+        {error && (
+          <div className="p-3.5 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-500 text-sm text-center">
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* Basic */}
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+            <h2 className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <FaUser className="text-purple-500" /> Основная информация
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Имя *</label>
+                <input
+                  required
+                  value={formData.name}
+                  onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Иван"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Фамилия *</label>
+                <input
+                  required
+                  value={formData.lastname}
+                  onChange={(e) => setFormData((p) => ({ ...p, lastname: e.target.value }))}
+                  placeholder="Иванов"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Никнейм *</label>
+                <input
+                  required
+                  value={formData.username}
+                  onChange={(e) => setFormData((p) => ({ ...p, username: e.target.value }))}
+                  placeholder="ivan_dev"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Дата рождения *</label>
+                <input
+                  type="date"
+                  required
+                  value={formData.birth_date}
+                  onChange={(e) => setFormData((p) => ({ ...p, birth_date: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+            </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Основная информация */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                <FaUser className="text-purple-400" />
-                Основная информация
-              </h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Поля имени, фамилии, никнейма */}
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    Имя *
-                  </label>
-                  <input 
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleInputChange}
-                    required
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="Введите имя"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    Фамилия *
-                  </label>
-                  <input 
-                    type="text"
-                    name="lastname"
-                    value={formData.lastname}
-                    onChange={handleInputChange}
-                    required
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="Введите фамилию"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    Никнейм *
-                  </label>
-                  <input 
-                    type="text"
-                    name="username"
-                    value={formData.username}
-                    onChange={handleInputChange}
-                    required
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="@username"
-                  />
-                </div>
+          {/* Avatar */}
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+            <h2 className="font-bold text-gray-900 dark:text-white mb-4">Аватар (необязательно)</h2>
+            <div className="flex flex-col sm:flex-row items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-gray-100 dark:bg-gray-800 overflow-hidden flex items-center justify-center text-gray-400 shrink-0">
+                {avatarPreview ? (
+                  <img src={avatarPreview} alt="Preview" className="w-full h-full object-cover" />
+                ) : (
+                  <FaUser size={28} />
+                )}
               </div>
-            </div>
-
-            {/* Секция аватарки */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-4">Аватарка</h2>
-              
-              <div className="flex flex-col md:flex-row items-center gap-6">
-                {/* Превью аватарки */}
-                <div className="flex-shrink-0">
-                  <div className="w-24 h-24 rounded-full bg-gray-800 border-2 border-gray-700 overflow-hidden">
-                    {avatarPreview ? (
-                      <img 
-                        src={avatarPreview} 
-                        alt="Preview" 
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-500">
-                        <FaUser size={32} />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                
-                {/* Область загрузки */}
-                <div className="flex-1">
-                  <div
-                    className={`border-2 border-dashed rounded-xl p-6 text-center transition-colors cursor-pointer ${
-                      isDragOver ? 'border-purple-500 bg-purple-500/10' : 'border-gray-700 hover:border-gray-600'
-                    }`}
-                    onDrop={handleDrop}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setIsDragOver(true);
-                    }}
-                    onDragLeave={() => setIsDragOver(false)}
-                    onClick={() => document.getElementById('avatar-input').click()}
-                  >
-                    <input 
-                      type="file" 
-                      id="avatar-input"
-                      accept="image/*"
-                      onChange={handleAvatarChange} 
-                      className="hidden" 
-                    />
-                    
-                    {avatar ? (
-                      <div className="text-center">
-                        <div className="text-green-400 mb-2">✓ Файл выбран</div>
-                        <div className="text-gray-300 text-sm mb-2">{avatar.name}</div>
-                        <button 
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setAvatar(null);
-                            setAvatarPreview(null);
-                          }}
-                          className="text-red-400 hover:text-red-300 text-sm"
-                        >
-                          Удалить
-                        </button>
-                      </div>
-                    ) : (
-                      <div>
-                        <div className="text-gray-400 mb-2">
-                          Перетащите аватар сюда или нажмите для выбора
-                        </div>
-                        <div className="text-purple-400 text-sm">
-                          PNG, JPG до 5MB
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  
-                  {uploading && (
-                    <div className="mt-3 text-purple-400 text-sm">
-                      Загрузка аватарки...
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Дата рождения */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-4">
-                Дата рождения
-              </h2>   
-              <input 
-                type="date"
-                onChange={handleDateChange}
-                value={formData.birth_date}
-                className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-purple-500"
-              />
-            </div>
-
-            {/* Образование */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
-                <FaUniversity className="text-purple-400" />
-                Образование
-              </h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    Университет
-                  </label>
-                  <input 
-                    type="text"
-                    name="university"
-                    value={formData.university}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="Название вуза"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    Курс
-                  </label>
-                  <select 
-                    name="course"
-                    value={formData.course}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                  >
-                    <option value={0}>Выберите курс</option>
-                    {[1, 2, 3, 4, 5, 6].map(course => (
-                      <option key={course} value={course} className="bg-gray-800">
-                        {course} курс
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    Факультет
-                  </label>
-                  <input 
-                    type="text"
-                    name="faculty"
-                    value={formData.faculty}
-                    onChange={handleInputChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="Название факультета"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Описание */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-4">О себе</h2>
-              <textarea 
-                name="info"
-                value={formData.info}
-                onChange={handleInputChange}
-                rows="4"
-                className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm resize-none"
-                placeholder="Расскажите о себе, своих увлечениях и целях..."
-              />
-            </div>
-
-            {/* Соцсети */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-6">Социальные сети</h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2 flex items-center gap-2">
-                    <FaGithub className="text-gray-400" />
-                    GitHub
-                  </label>
-                  <input 
-                    type="url"
-                    name="github"
-                    value={tempLinks.github}
-                    onChange={handleSocialChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="https://github.com/username"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2 flex items-center gap-2">
-                    <FaTelegram className="text-gray-400" />
-                    Telegram
-                  </label>
-                  <input 
-                    type="url"
-                    name="telegram"
-                    value={tempLinks.telegram}
-                    onChange={handleSocialChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="https://t.me/username"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2 flex items-center gap-2">
-                    <FaVk className="text-gray-400" />
-                    VK
-                  </label>
-                  <input 
-                    type="url"
-                    name="vk"
-                    value={tempLinks.vk}
-                    onChange={handleSocialChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="https://vk.com/username"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2 flex items-center gap-2">
-                    <FaInstagram className="text-gray-400" />
-                    Instagram
-                  </label>
-                  <input 
-                    type="url"
-                    name="instagram"
-                    value={tempLinks.instagram}
-                    onChange={handleSocialChange}
-                    className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                    placeholder="https://instagram.com/username"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Интересы */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-4">Интересы</h2>
-              
-              <div className="flex flex-wrap gap-3 mb-4">
-                {formData.interests.map((interest, index) => (
-                  <span 
-                    key={index}
-                    className="px-4 py-2 bg-purple-900/40 text-purple-300 rounded-full text-sm font-medium border border-purple-800/50 flex items-center gap-2"
-                  >
-                    {interest}
-                    <button 
-                      type="button"
-                      onClick={() => removeInterest(interest)}
-                      className="text-purple-200 hover:text-white transition-colors"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-              
-              <div className="flex gap-2">
-                <input 
-                  type="text"
-                  value={newInterest}
-                  onChange={(e) => setNewInterest(e.target.value)}
-                  onKeyPress={(e) => handleKeyPress(e, addInterest)}
-                  className="flex-1 px-4 py-2 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                  placeholder="Добавить интерес..."
-                />
-                <button 
-                  type="button"
-                  onClick={addInterest}
-                  className="px-6 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl transition-all duration-300"
-                >
-                  Добавить
-                </button>
-              </div>
-            </div>
-
-            {/* Навыки */}
-            <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-              <h2 className="text-xl font-bold text-white mb-4">Навыки</h2>
-              
-              <div className="flex flex-wrap gap-3 mb-4">
-                {formData.skills.map((skill, index) => (
-                  <span 
-                    key={index}
-                    className="px-4 py-2 bg-blue-900/40 text-blue-300 rounded-full text-sm font-medium border border-blue-800/50 flex items-center gap-2"
-                  >
-                    {skill}
-                    <button 
-                      type="button"
-                      onClick={() => removeSkill(skill)}
-                      className="text-blue-200 hover:text-white transition-colors"
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-              
-              <div className="flex gap-2">
-                <input 
-                  type="text"
-                  value={newSkill}
-                  onChange={(e) => setNewSkill(e.target.value)}
-                  onKeyPress={(e) => handleKeyPress(e, addSkill)}
-                  className="flex-1 px-4 py-2 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                  placeholder="Добавить навык..."
-                />
-                <button 
-                  type="button"
-                  onClick={addSkill}
-                  className="px-6 py-2 bg-blue-600 hover:blue-700 text-white rounded-xl transition-all duration-300"
-                >
-                  Добавить
-                </button>
-              </div>
-            </div>
-       <div className="text-center">
-              <button 
-                type="submit"
-                disabled={uploading}
-                className={`px-8 py-4 text-white font-bold rounded-xl transition-all duration-300 hover:scale-105 shadow-lg ${
-                  uploading 
-                    ? 'bg-gray-600 cursor-not-allowed' 
-                    : 'bg-purple-600 hover:bg-purple-700 shadow-purple-500/20'
+              <label
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(false);
+                  const f = e.dataTransfer.files?.[0];
+                  if (f && f.type.startsWith('image/')) handleAvatarChange({ target: { files: [f] } });
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                className={`flex-1 w-full border-2 border-dashed rounded-2xl p-5 text-center cursor-pointer transition-colors ${
+                  isDragOver ? 'border-purple-500 bg-purple-500/10' : 'border-gray-300 dark:border-gray-700'
                 }`}
               >
-                {uploading ? 'Загрузка...' : 'Создать профиль'}
-              </button>
+                <input type="file" accept="image/*" onChange={handleAvatarChange} className="hidden" />
+                <div className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                  {avatar ? `Выбран: ${avatar.name}` : 'Перетащите фото или нажмите для выбора (до 5 МБ)'}
+                </div>
+              </label>
             </div>
-          </form>
-        </div>
+          </div>
+
+          {/* Education */}
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+            <h2 className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+              <FaUniversity className="text-purple-500" /> Образование
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Университет *</label>
+                <input
+                  required
+                  value={formData.university}
+                  onChange={(e) => setFormData((p) => ({ ...p, university: e.target.value }))}
+                  placeholder="МГУ / ИТМО / ВШЭ"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Факультет *</label>
+                <input
+                  required
+                  value={formData.faculty}
+                  onChange={(e) => setFormData((p) => ({ ...p, faculty: e.target.value }))}
+                  placeholder="ФКН"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Курс *</label>
+                <select
+                  value={formData.course}
+                  onChange={(e) => setFormData((p) => ({ ...p, course: Number(e.target.value) }))}
+                  className={inputCls}
+                >
+                  {[1, 2, 3, 4, 5, 6].map((c) => (
+                    <option key={c} value={c}>
+                      {c} курс
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">О себе</label>
+              <textarea
+                rows={3}
+                value={formData.info}
+                onChange={(e) => setFormData((p) => ({ ...p, info: e.target.value }))}
+                placeholder="Чем занимаетесь, какие проекты интересны..."
+                className={inputCls}
+              />
+            </div>
+          </div>
+
+          {/* Links + Interests + Skills */}
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+            <h2 className="font-bold text-gray-900 dark:text-white">Соцсети и навыки</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex items-center gap-2">
+                <FaGithub className="text-gray-400 shrink-0" />
+                <input
+                  type="url"
+                  value={tempLinks.github}
+                  onChange={(e) => setTempLinks((p) => ({ ...p, github: e.target.value }))}
+                  placeholder="https://github.com/username"
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <FaTelegram className="text-sky-500 shrink-0" />
+                <input
+                  type="url"
+                  value={tempLinks.telegram}
+                  onChange={(e) => setTempLinks((p) => ({ ...p, telegram: e.target.value }))}
+                  placeholder="https://t.me/username"
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <FaVk className="text-blue-500 shrink-0" />
+                <input
+                  type="url"
+                  value={tempLinks.vk}
+                  onChange={(e) => setTempLinks((p) => ({ ...p, vk: e.target.value }))}
+                  placeholder="https://vk.com/username"
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <FaInstagram className="text-pink-500 shrink-0" />
+                <input
+                  type="url"
+                  value={tempLinks.instagram}
+                  onChange={(e) => setTempLinks((p) => ({ ...p, instagram: e.target.value }))}
+                  placeholder="https://instagram.com/username"
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {/* Interests */}
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Интересы</label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {formData.interests.map((it) => (
+                  <span key={it} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs">
+                    {it}
+                    <button
+                      type="button"
+                      onClick={() => setFormData((p) => ({ ...p, interests: p.interests.filter((x) => x !== it) }))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={newInterest}
+                  onChange={(e) => setNewInterest(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTag('interests', newInterest, setNewInterest);
+                    }
+                  }}
+                  placeholder="Добавить интерес (Enter)..."
+                  className={inputCls}
+                />
+                <button
+                  type="button"
+                  onClick={() => addTag('interests', newInterest, setNewInterest)}
+                  className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-semibold"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            {/* Skills */}
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1.5">Навыки</label>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {formData.skills.map((sk) => (
+                  <span key={sk} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-300 text-xs">
+                    {sk}
+                    <button
+                      type="button"
+                      onClick={() => setFormData((p) => ({ ...p, skills: p.skills.filter((x) => x !== sk) }))}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={newSkill}
+                  onChange={(e) => setNewSkill(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      addTag('skills', newSkill, setNewSkill);
+                    }
+                  }}
+                  placeholder="Добавить навык (Enter)..."
+                  className={inputCls}
+                />
+                <button
+                  type="button"
+                  onClick={() => addTag('skills', newSkill, setNewSkill)}
+                  className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-purple-500/20"
+          >
+            {submitting ? 'Сохранение профиля...' : 'Завершить и создать профиль'}
+          </button>
+        </form>
       </div>
     </Header>
-  )
+  );
 }

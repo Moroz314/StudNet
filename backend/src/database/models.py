@@ -18,7 +18,7 @@ class User(Base):
     email = Column(String, unique=True)
     password = Column(String)
     github_access_token = Column(String, nullable=True)
-    created_at = Column(DateTime, default=datetime.now(UTC))
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC))
 
     profile = relationship("UserProfile",
                            back_populates="user",
@@ -93,6 +93,7 @@ class MessageType(enum.Enum):
     MEDIA = "media"
     REPLY = "reply"
     FORWARD = "forward"
+    VOICE = "voice"
 
 
 class Chat(Base):
@@ -149,13 +150,18 @@ class Message(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     is_edited = Column(Boolean, default=False)
-    read_by = Column(JSONB, default={})
+    read_by = Column(JSONB, default=dict)
     reply_to_message_id = Column(BigInteger, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
     is_forwarded = Column(Boolean, default=False)
     original_message_id = Column(BigInteger, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
     forwarded_at = Column(DateTime(timezone=True), nullable=True)
     likes_count = Column(Integer, default=0, nullable=False)
-    likes = Column(JSONB, default={})
+    likes = Column(JSONB, default=dict)
+    reactions = Column(JSONB, default=dict)
+    is_pinned = Column(Boolean, default=False)
+    pinned_at = Column(DateTime(timezone=True), nullable=True)
+    pinned_by = Column(BigInteger, nullable=True)
+    voice_duration = Column(Integer, nullable=True)
 
     chat = relationship("Chat", back_populates="messages")
     user_profile = relationship("UserProfile", back_populates="messages")
@@ -263,6 +269,7 @@ class Project(Base):
     invitations = relationship("ProjectInvitation", back_populates="project", cascade="all, delete-orphan")
 
     post = relationship("ProjectPost", back_populates="project", uselist=False, cascade="all, delete-orphan")
+    channel = relationship("Chat", foreign_keys="[Chat.project_id]", uselist=False, viewonly=True)
 
     __table_args__ = (
         Index('idx_projects_created_by', 'created_by'),
@@ -606,6 +613,9 @@ class Task(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
     assignees = Column(ARRAY(BigInteger), nullable=True)
+    position = Column(Integer, default=0)
+    tags = Column(ARRAY(String), default=list)
+    checklist = Column(JSONB, default=list)
 
     workspace = relationship("ProjectWorkspace", back_populates="tasks")
     creator_profile = relationship("UserProfile", foreign_keys=[created_by])
@@ -916,4 +926,120 @@ class ChampionshipFile(Base):
         Index('idx_championship_files_championship', 'championship_id'),
         Index('idx_championship_files_file', 'file_id'),
         UniqueConstraint('championship_id', 'file_id', name='uq_championship_file'),
+    )
+
+
+
+class WorkspaceBoard(Base):
+    """Интерактивная доска (Whiteboard / Miro-style) внутри рабочего пространства"""
+    __tablename__ = "workspace_boards"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id = Column(UUID(as_uuid=True), ForeignKey("project_workspaces.id", ondelete="CASCADE"), nullable=False)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    template = Column(String(64), default="blank")
+    data = Column(JSONB, default=dict)
+    created_by = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    updated_by = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    workspace = relationship("ProjectWorkspace", foreign_keys=[workspace_id])
+    creator = relationship("UserProfile", foreign_keys=[created_by])
+    editor = relationship("UserProfile", foreign_keys=[updated_by])
+
+    __table_args__ = (
+        Index('idx_workspace_boards_workspace', 'workspace_id'),
+    )
+
+
+class WorkspaceDoc(Base):
+    """База знаний / Wiki-документ внутри рабочего пространства"""
+    __tablename__ = "workspace_docs"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id = Column(UUID(as_uuid=True), ForeignKey("project_workspaces.id", ondelete="CASCADE"), nullable=False)
+    parent_id = Column(UUID(as_uuid=True), ForeignKey("workspace_docs.id", ondelete="SET NULL"), nullable=True)
+    title = Column(String(500), nullable=False)
+    icon = Column(String(32), default="📄")
+    content = Column(Text, default="")
+    tags = Column(ARRAY(String), default=list)
+    is_pinned = Column(Boolean, default=False)
+    created_by = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    updated_by = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    workspace = relationship("ProjectWorkspace", foreign_keys=[workspace_id])
+    creator = relationship("UserProfile", foreign_keys=[created_by])
+    editor = relationship("UserProfile", foreign_keys=[updated_by])
+
+    __table_args__ = (
+        Index('idx_workspace_docs_workspace', 'workspace_id'),
+    )
+
+
+class WorkspaceSnippet(Base):
+    """Командный сниппет кода / конфиг / запрос API"""
+    __tablename__ = "workspace_snippets"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id = Column(UUID(as_uuid=True), ForeignKey("project_workspaces.id", ondelete="CASCADE"), nullable=False)
+    title = Column(String(255), nullable=False)
+    language = Column(String(64), default="javascript")
+    code = Column(Text, nullable=False, default="")
+    description = Column(Text, nullable=True)
+    tags = Column(ARRAY(String), default=list)
+    created_by = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    workspace = relationship("ProjectWorkspace", foreign_keys=[workspace_id])
+    creator = relationship("UserProfile", foreign_keys=[created_by])
+
+    __table_args__ = (
+        Index('idx_workspace_snippets_workspace', 'workspace_id'),
+    )
+
+
+class WorkspacePoll(Base):
+    """Быстрый опрос команды в рабочем пространстве"""
+    __tablename__ = "workspace_polls"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id = Column(UUID(as_uuid=True), ForeignKey("project_workspaces.id", ondelete="CASCADE"), nullable=False)
+    question = Column(String(500), nullable=False)
+    options = Column(JSONB, default=list)  # [{"id": "opt1", "text": "...", "votes": [user_id]}]
+    allow_multiple = Column(Boolean, default=False)
+    is_closed = Column(Boolean, default=False)
+    created_by = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    workspace = relationship("ProjectWorkspace", foreign_keys=[workspace_id])
+    creator = relationship("UserProfile", foreign_keys=[created_by])
+
+    __table_args__ = (
+        Index('idx_workspace_polls_workspace', 'workspace_id'),
+    )
+
+
+class WorkspaceActivity(Base):
+    """Журнал активности в рабочем пространстве"""
+    __tablename__ = "workspace_activities"
+
+    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    workspace_id = Column(UUID(as_uuid=True), ForeignKey("project_workspaces.id", ondelete="CASCADE"), nullable=False)
+    user_id = Column(BigInteger, ForeignKey("user_profiles.user_id", ondelete="SET NULL"), nullable=True)
+    action = Column(String(100), nullable=False)
+    entity_type = Column(String(64), nullable=False)
+    entity_id = Column(String(128), nullable=True)
+    summary = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    workspace = relationship("ProjectWorkspace", foreign_keys=[workspace_id])
+    user = relationship("UserProfile", foreign_keys=[user_id])
+
+    __table_args__ = (
+        Index('idx_workspace_activities_workspace_created', 'workspace_id', 'created_at'),
     )

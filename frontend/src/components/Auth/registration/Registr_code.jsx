@@ -1,162 +1,198 @@
-import React, { useState, useRef, useEffect } from 'react'
-import Header from '../../../ui/Header'
+import React, { useState, useRef, useEffect } from 'react';
+import Header from '../../../ui/Header';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { authAPI, formatApiError, clearAuthSession } from '../../../services/api';
+import { useDispatch } from 'react-redux';
+import { setAuthToken } from '../../../store/slices/auth';
+import { authAPI, formatApiError } from '../../../services/api';
 
 export default function Registr_code() {
-  const [code, setCode] = useState(['', '', '', '', '', ''])
-  const [timeLeft, setTimeLeft] = useState(60)
-  const [canResend, setCanResend] = useState(false)
-  const inputsRef = useRef([])
-
-      const navigate = useNavigate();
-
+  const navigate = useNavigate();
   const location = useLocation();
-  const email = location.state?.email;
+  const dispatch = useDispatch();
 
-  // Таймер для повторной отправки
+  const email = location.state?.email || sessionStorage.getItem('studnet_reg_email') || '';
+  const savedPassword = location.state?.password || '';
+
+  const [code, setCode] = useState(['', '', '', '', '', '']);
+  const [timeLeft, setTimeLeft] = useState(60);
+  const [canResend, setCanResend] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [info, setInfo] = useState(location.state?.devNotice || '');
+  const inputsRef = useRef([]);
+
+  useEffect(() => {
+    if (!email) {
+      navigate('/registr', { replace: true });
+    }
+  }, [email, navigate]);
+
   useEffect(() => {
     if (timeLeft > 0) {
-      const timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000)
-      return () => clearTimeout(timer)
+      const timer = setTimeout(() => setTimeLeft((t) => t - 1), 1000);
+      return () => clearTimeout(timer);
     }
-    setCanResend(true)
-    setCode(['', '', '', '', '', ''])
-  }, [timeLeft])
+    setCanResend(true);
+  }, [timeLeft]);
 
-  // Обработка ввода кода
+  useEffect(() => {
+    inputsRef.current[0]?.focus();
+  }, []);
+
+  const handleSubmit = async (fullCode) => {
+    if (submitting || fullCode.length !== 6) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const response = await authAPI.register_code({ email, code: fullCode });
+      if (response.data?.access_token) {
+        dispatch(
+          setAuthToken({
+            token: response.data.access_token,
+            user_id: response.data.user_id,
+          })
+        );
+        sessionStorage.removeItem('studnet_reg_email');
+        navigate('/registr_profile', { replace: true });
+      } else {
+        setError('Не удалось получить токен подтверждения');
+      }
+    } catch (err) {
+      setError(formatApiError(err, 'Неверный код подтверждения. Попробуйте ещё раз.'));
+      setCode(['', '', '', '', '', '']);
+      inputsRef.current[0]?.focus();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleChange = (index, value) => {
-    if (!/^\d?$/.test(value)) return // Только цифры
-    
-    const newCode = [...code]
-    newCode[index] = value
-    setCode(newCode)
-
-    // Автопереход к следующему полю
-    if (value && index < 5) {
-      inputsRef.current[index + 1].focus()
+    const clean = value.replace(/\D/g, '');
+    if (!clean) {
+      const next = [...code];
+      next[index] = '';
+      setCode(next);
+      return;
     }
 
-    // Если все поля заполнены
-    if (newCode.every(digit => digit !== '')) {
-      handleSubmit(newCode.join(''))
+    if (clean.length > 1) {
+      const digits = clean.slice(0, 6).split('');
+      const next = ['', '', '', '', '', ''];
+      digits.forEach((d, i) => {
+        next[i] = d;
+      });
+      setCode(next);
+      if (digits.length === 6) handleSubmit(next.join(''));
+      else inputsRef.current[Math.min(5, digits.length)]?.focus();
+      return;
     }
-  }
 
-  // Обработка клавиш
+    const next = [...code];
+    next[index] = clean;
+    setCode(next);
+
+    if (index < 5) inputsRef.current[index + 1]?.focus();
+    if (next.every((d) => d !== '')) {
+      handleSubmit(next.join(''));
+    }
+  };
+
   const handleKeyDown = (index, e) => {
     if (e.key === 'Backspace' && !code[index] && index > 0) {
-      inputsRef.current[index - 1].focus()
+      inputsRef.current[index - 1]?.focus();
     }
-  }
+  };
 
-  // Отправка кода
-  const handleSubmit = async (fullCode) => {
-    console.log('Код для проверки:', fullCode)
-    const code_data = {
-      email: email,
-      code: fullCode
+  const handlePaste = (e) => {
+    const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    e.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    pasted.split('').forEach((d, i) => {
+      next[i] = d;
+    });
+    setCode(next);
+    if (pasted.length === 6) handleSubmit(pasted);
+    else inputsRef.current[Math.min(5, pasted.length)]?.focus();
+  };
+
+  const handleResendCode = async () => {
+    if (!savedPassword) {
+      navigate('/registr');
+      return;
     }
-    console.log(code_data)
+    setError('');
     try {
-                    const response = await authAPI.register_code(code_data);
-                        
-                    console.log(response, 'ewrsdffdg');
-            
-                    if (response.data.access_token) {
-                    const token = response.data.access_token;
-                    console.log(token, 'token')
-                    const userId = response.data.user_id;
-
-                    localStorage.setItem('token', token);
-                    alert('вы зарегистрированы пора создать профиль')
-                    navigate('/registr_profile');
-                    } 
-    }catch (error) {
-            console.error('Registration error:', error)
-            const message = formatApiError(error, 'Не удалось подтвердить код');
-            alert(message);
-            setCode(['', '', '', '', '', '']);
-            clearAuthSession();
-            navigate('/login', { state: { message } });
+      await authAPI.register({ email, password: savedPassword });
+      setTimeLeft(60);
+      setCanResend(false);
+      setInfo('Новый код отправлен на вашу почту');
+    } catch (err) {
+      setError(formatApiError(err, 'Не удалось отправить код повторно'));
     }
-  }
-
-  // Повторная отправка кода
-  const handleResendCode = () => {
-    setTimeLeft(60)
-    setCanResend(false)
-    setCode(['', '', '', '', '', ''])
-    inputsRef.current[0].focus()
-    
-    // Запрос на повторную отправку кода
-    // await resendVerificationCode()
-    console.log('Запрос на повторную отправку кода')
-  }
-
-  // Фокус на первое поле при загрузке
-  useEffect(() => {
-    inputsRef.current[0]?.focus()
-  }, [])
+  };
 
   return (
     <Header>
-      <div className=" bg-black py-8">
-        <div className="max-w-md mx-auto px-4">
-          {/* Заголовок */}
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-white mb-2">Код подтверждения</h1>
-            <p className="text-gray-400">Введите код подтверждения отправленный на почту:</p>
+      <div className="min-h-[calc(100vh-140px)] flex items-center justify-center py-6 px-4">
+        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-7 sm:p-8 shadow-xl">
+          <div className="text-center mb-6">
+            <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white mb-1">Код подтверждения</h1>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Введите 6-значный код, отправленный на <strong className="text-gray-800 dark:text-gray-200">{email}</strong>
+            </p>
           </div>
 
-          {/* Поля для ввода кода */}
-          <div className="mb-8">
-            <div className="flex justify-between gap-2 mb-6">
-              {code.map((digit, index) => (
-                <input
-                  key={index}
-                  ref={el => inputsRef.current[index] = el}
-                  type="text"
-                  value={digit}
-                  onChange={(e) => handleChange(index, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(index, e)}
-                  className="w-12 h-12 text-center bg-gray-800/50 border border-gray-700 rounded-xl text-white text-xl font-semibold focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 backdrop-blur-sm"
-                  maxLength="1"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                />
-              ))}
+          {info && (
+            <div className="mb-4 p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-300 text-xs text-center">
+              {info}
             </div>
+          )}
 
-            {/* Таймер и кнопка повторной отправки */}
-            <div className="text-center">
-              {!canResend ? (
-                <p className="text-gray-400">
-                  Отправить код повторно через <span className="text-purple-400">{timeLeft}</span> сек.
-                </p>
-              ) : (
-                <button
-                  onClick={handleResendCode}
-                  className="text-purple-400 hover:text-purple-300 transition-colors duration-200 font-medium"
-                >
-                  Отправить код повторно
-                </button>
-              )}
+          {error && (
+            <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs text-center">
+              {error}
             </div>
+          )}
+
+          <div className="flex justify-between gap-2 mb-6" onPaste={handlePaste}>
+            {code.map((digit, index) => (
+              <input
+                key={index}
+                ref={(el) => (inputsRef.current[index] = el)}
+                type="text"
+                inputMode="numeric"
+                value={digit}
+                disabled={submitting}
+                onChange={(e) => handleChange(index, e.target.value)}
+                onKeyDown={(e) => handleKeyDown(index, e)}
+                maxLength={6}
+                className="w-12 h-12 text-center bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white text-xl font-bold outline-none focus:border-purple-500"
+              />
+            ))}
           </div>
 
-          {/* Кнопка подтверждения (альтернативный вариант) */}
-          <div className="mt-8">
-            <button
-              onClick={() => handleSubmit(code.join(''))}
-              disabled={!code.every(digit => digit !== '')}
-              className="w-full py-3 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-700 disabled:cursor-not-allowed text-white font-semibold rounded-xl transition-all duration-300 transform hover:scale-[1.02] disabled:hover:scale-100"
-            >
-              Подтвердить
-            </button>
+          <button
+            onClick={() => handleSubmit(code.join(''))}
+            disabled={submitting || !code.every((d) => d !== '')}
+            className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white font-bold text-sm transition-all mb-4"
+          >
+            {submitting ? 'Проверка...' : 'Подтвердить'}
+          </button>
+
+          <div className="text-center text-xs text-gray-500">
+            {!canResend ? (
+              <span>
+                Отправить повторно через <strong className="text-purple-500">{timeLeft}</strong> сек.
+              </span>
+            ) : (
+              <button onClick={handleResendCode} className="text-purple-600 dark:text-purple-400 font-semibold hover:underline">
+                Отправить код повторно
+              </button>
+            )}
           </div>
         </div>
       </div>
     </Header>
-  )
+  );
 }

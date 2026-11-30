@@ -1,76 +1,49 @@
-import React, { useState, useEffect } from 'react'
-import Header from '../../ui/Header'
+import React, { useState, useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import Header from '../../ui/Header';
 import ListsChats from './ListsChats';
 import ScreenChat from './ScreenChat';
-import { useChat } from '../../hooks/useChat'
-import { useLocation } from 'react-router-dom'
-import { useDispatch } from 'react-redux'
-import { setCurrentChat } from '../../store/slices/chatSlice'
+import { fetchChats } from '../../store/slices/chatSlice';
 
+export default function ChatsMain() {
+  const dispatch = useDispatch();
+  const currentChat = useSelector((state) => state.chat.currentChat);
+  const [mobileShowChat, setMobileShowChat] = useState(Boolean(currentChat?.id));
 
-export default function Chats() {
-  const [isMobile, setIsMobile] = useState(false);
-  const [showChatList, setShowChatList] = useState(true);
-  const { currentChat } = useChat();
-  const location = useLocation()
-  const dispatch = useDispatch()
-
-  // Определяем, мобильное ли устройство
+  // Загружаем список чатов при входе в раздел (один раз)
   useEffect(() => {
-    const checkMobile = () => {
-      setIsMobile(window.innerWidth < 1024);
-    };
-    
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
+    dispatch(fetchChats());
+  }, [dispatch]);
 
-  // На мобильных: при выборе чата показываем экран чата
-  useEffect(() => {
-    if (isMobile && currentChat) {
-      setShowChatList(false);
-    } else if (!isMobile) {
-      setShowChatList(true);
-    }
-  }, [isMobile, currentChat]);
+  const handleSelectChat = () => {
+    setMobileShowChat(true);
+  };
 
-  useEffect(() => {
-    const fromState = location.state?.openChat
-    if (fromState?.id) {
-      dispatch(setCurrentChat(fromState))
-      window.history.replaceState({}, document.title)
-    }
-  }, [location.state, dispatch])
-
-  // Функция для возврата к списку чатов на мобильных
   const handleBackToList = () => {
-    setShowChatList(true);
+    setMobileShowChat(false);
   };
 
   return (
-    <Header>
-      <div className="relative page-viewport">
-        {/* Десктоп: два столбца */}
-        <div className="hidden lg:grid lg:grid-cols-3 gap-6 h-full">
-          <div className="">
-            <ListsChats initialTab={location.state?.openChat?.type === 'channel' ? 'channels' : undefined} />
-          </div>
-          <div className="col-span-2 flex flex-col h-full overflow-hidden min-h-0">
-            <ScreenChat />
-          </div>
+    <Header noPadding>
+      <div className="h-[calc(100dvh-70px)] w-full flex overflow-hidden bg-gray-50 dark:bg-[#0b0d14]">
+        {/* Левая панель списка чатов */}
+        <div
+          className={`${
+            mobileShowChat ? 'hidden lg:flex' : 'flex'
+          } w-full lg:w-[340px] xl:w-[370px] flex-shrink-0 h-full border-r border-gray-200 dark:border-gray-800/80 flex-col min-h-0`}
+        >
+          <ListsChats onChatSelect={handleSelectChat} />
         </div>
 
-        {/* Мобильные: один вид за раз */}
-        <div className="lg:hidden h-full overflow-hidden">
-          {showChatList ? (
-            <ListsChats onChatSelect={() => setShowChatList(false)} initialTab={location.state?.openChat?.type === 'channel' ? 'channels' : undefined} />
-          ) : (
-            <ScreenChat onBack={handleBackToList} />
-          )}
+        {/* Правая панель активного диалога */}
+        <div
+          className={`${
+            mobileShowChat ? 'flex' : 'hidden lg:flex'
+          } flex-1 h-full min-w-0 min-h-0 flex-col`}
+        >
+          <ScreenChat onBack={handleBackToList} />
         </div>
       </div>
     </Header>
-  )
+  );
 }

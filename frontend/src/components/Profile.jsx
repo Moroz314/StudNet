@@ -1,583 +1,699 @@
-import React, { useEffect, useState, useCallback } from 'react'
-import Header from '../ui/Header'
-import { FaGithub, FaTelegram, FaVk, FaInstagram, FaUniversity, FaBook, FaCode, FaCheck, FaSignOutAlt } from "react-icons/fa";
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import Header from '../ui/Header';
+import {
+  FaGithub,
+  FaTelegram,
+  FaVk,
+  FaInstagram,
+  FaUniversity,
+  FaBook,
+  FaCode,
+  FaCheck,
+  FaSignOutAlt,
+  FaEdit,
+  FaCamera,
+  FaTrash,
+  FaGraduationCap,
+  FaGlobe,
+} from 'react-icons/fa';
+import { FiX } from 'react-icons/fi';
 import { useDispatch, useSelector } from 'react-redux';
-import { fetchProfile, clearProfile } from '../store/slices/profile';
-import { authAPI, normalizeAssetUrl, profileAPI, projectsAPI } from '../services/api';
+import {
+  fetchProfile,
+  updateProfile,
+  uploadAvatar,
+  deleteAvatar,
+  clearProfile,
+} from '../store/slices/profile';
+import { logout } from '../store/slices/auth';
+import { resetChatState } from '../store/slices/chatSlice';
+import { resetProjectsState } from '../store/slices/projects';
+import { normalizeAssetUrl, profileAPI, projectsAPI, formatApiError } from '../services/api';
 import { Link, useNavigate } from 'react-router-dom';
-import { websocketService } from '../services/websocket';
 
-const defaultHost = (typeof window !== 'undefined' && window.location && window.location.hostname)
-  ? window.location.hostname
-  : '136.234.4.160';
-const API_BASE_URL = import.meta.env.VITE_API_URL || `http://${defaultHost}:8000`;
+const GITHUB_CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID || '';
+
+function parseSocialLinks(links = []) {
+  const result = { github: null, telegram: null, vk: null, instagram: null, other: [] };
+  (Array.isArray(links) ? links : []).forEach((raw) => {
+    const url = typeof raw === 'string' ? raw.trim() : '';
+    if (!url || url === '#') return;
+    const lower = url.toLowerCase();
+    if (lower.includes('github.com') || lower.includes('github.io')) result.github = url;
+    else if (lower.includes('t.me') || lower.includes('telegram')) result.telegram = url;
+    else if (lower.includes('vk.com')) result.vk = url;
+    else if (lower.includes('instagram.com')) result.instagram = url;
+    else result.other.push(url);
+  });
+  return result;
+}
 
 export default function Profile() {
-  const [isGitHubLoading, setIsGitHubLoading] = useState(false);
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const avatarInputRef = useRef(null);
+
+  const { profile, isLoading, isSaving, avatarUploading, error } = useSelector((state) => state.profile);
+
   const [avatarError, setAvatarError] = useState(false);
+  const [gitHubLoading, setGitHubLoading] = useState(false);
   const [gitHubError, setGitHubError] = useState('');
-  const [gitHubConnected, setGitHubConnected] = useState(false);
-  const [localProfile, setLocalProfile] = useState(null);
   const [userProjects, setUserProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
 
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
-  
-  // Получаем данные из Redux
-  const { profile: reduxProfile, isLoading, error } = useSelector(state => state.profile);
-  
-  // Используем локальный профиль как fallback
-  const profile = localProfile || reduxProfile;
-
-  console.log('👤 Profile component state:', {
-    reduxProfile: !!reduxProfile,
-    localProfile: !!localProfile,
-    isLoading,
-    error,
-    gitHubConnected
+  // Edit profile modal
+  const [editOpen, setEditOpen] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [editForm, setEditForm] = useState({
+    name: '',
+    lastname: '',
+    username: '',
+    university: '',
+    faculty: '',
+    course: 1,
+    info: '',
+    github: '',
+    telegram: '',
+    vk: '',
+    instagram: '',
+    interestsText: '',
+    skillsText: '',
   });
-
-  // Загрузка профиля
-  const loadProfile = useCallback(async () => {
-    try {
-      const result = await dispatch(fetchProfile()).unwrap();
-      console.log('✅ Profile loaded successfully:', result);
-
-      let enriched = result;
-      if (result && !result.avatar_url && result.avatar_file_id) {
-        try {
-          const { data } = await profileAPI.getAvatarUrl();
-          if (data?.avatar_url) {
-            enriched = { ...result, avatar_url: data.avatar_url };
-          }
-        } catch (avatarErr) {
-          console.warn('Could not fetch avatar URL:', avatarErr);
-        }
-      }
-      
-      // Сохраняем в localStorage для быстрого доступа
-      if (enriched) {
-        localStorage.setItem('profile', JSON.stringify(enriched));
-        setLocalProfile(enriched);
-      }
-    } catch (error) {
-      console.error('❌ Error loading profile:', error);
-      
-      // Пробуем получить из localStorage
-      const savedProfile = localStorage.getItem('profile');
-      if (savedProfile) {
-        try {
-          const parsedProfile = JSON.parse(savedProfile);
-          console.log('📂 Using cached profile from localStorage');
-          setLocalProfile(parsedProfile);
-        } catch (e) {
-          console.error('Error parsing cached profile:', e);
-        }
-      }
-    }
-  }, [dispatch]);
 
   const loadUserProjects = useCallback(async () => {
     try {
       setProjectsLoading(true);
-      const response = await projectsAPI.getProjects({ limit: 100, offset: 0 });
+      const response = await projectsAPI.getProjects({ limit: 50, offset: 0 });
       const payload = response?.data;
-      const list = Array.isArray(payload)
-        ? payload
-        : (Array.isArray(payload?.projects) ? payload.projects : []);
-      setUserProjects(list);
-    } catch (e) {
-      console.error('❌ Error loading user projects:', e);
+      setUserProjects(Array.isArray(payload) ? payload : payload?.projects || []);
+    } catch {
       setUserProjects([]);
     } finally {
       setProjectsLoading(false);
     }
   }, []);
 
-  // Обработка GitHub кода из URL
-  const handleGitHubCode = useCallback(async (code) => {
-    if (!code) return;
-    
-    try {
-      setIsGitHubLoading(true);
-      setGitHubError('');
-      
-      console.log('🔐 Connecting GitHub with code:', code);
-      const response = await profileAPI.getGitHub(code);
-      console.log('✅ GitHub connected:', response.data);
-      
-      setGitHubConnected(true);
-      
-      // Перезагружаем профиль
-      await loadProfile();
-      await loadUserProjects();
-      
-      // Очищаем URL
-      window.history.replaceState({}, document.title, window.location.pathname);
-      
-    } catch (error) {
-      console.error('❌ GitHub connection error:', error);
-      const errorMessage = error.response?.data?.detail?.[0]?.msg || 
-                          error.response?.data?.detail || 
-                          error.message || 
-                          'Ошибка подключения GitHub';
-      setGitHubError(errorMessage);
-    } finally {
-      setIsGitHubLoading(false);
-    }
-  }, [loadProfile, loadUserProjects]);
-
-  // Основной эффект загрузки
-  useEffect(() => {
-    const initProfile = async () => {
-      // Проверяем токен
-      const token = localStorage.getItem('token');
-      if (!token) {
-        console.log('🔒 No token found, redirecting to login');
-        navigate('/login');
-        return;
+  const handleGitHubCode = useCallback(
+    async (code) => {
+      if (!code) return;
+      try {
+        setGitHubLoading(true);
+        setGitHubError('');
+        await profileAPI.getGitHub(code);
+        await dispatch(fetchProfile()).unwrap();
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch (err) {
+        setGitHubError(formatApiError(err, 'Ошибка подключения GitHub'));
+      } finally {
+        setGitHubLoading(false);
       }
+    },
+    [dispatch]
+  );
 
-      await loadProfile();
-      await loadUserProjects();
-
-      // Проверяем GitHub code в URL
-      const queryString = window.location.search;
-      const urlParams = new URLSearchParams(queryString);
-      const codeParams = urlParams.get("code");
-      
-      if (codeParams) {
-        await handleGitHubCode(codeParams);
-      }
-    };
-
-    initProfile();
-  }, [dispatch, loadProfile, loadUserProjects, handleGitHubCode, navigate]);
-
-  // Проверяем GitHub в профиле
   useEffect(() => {
-    if (profile) {
-      // Проверяем наличие OAuth токена для определения подключения
-      const hasOAuthConnection = !!profile.github_access_token;
-      
-      // Ищем просто добавленную ссылку
-      const hasGitHubLink = profile.links && profile.links.some(link => 
-        link && (link.includes('github.com') || link.includes('github.io'))
-      );
-      
-      setGitHubConnected(hasOAuthConnection);
-      console.log('🔍 GitHub connection status:', { 
-        oauth: hasOAuthConnection, 
-        link: hasGitHubLink,
-        connected: hasOAuthConnection,
-        token: !!profile.github_access_token
-      });
-    }
-  }, [profile]);
+    dispatch(fetchProfile());
+    loadUserProjects();
+
+    const code = new URLSearchParams(window.location.search).get('code');
+    if (code) handleGitHubCode(code);
+  }, [dispatch, loadUserProjects, handleGitHubCode]);
 
   useEffect(() => {
     setAvatarError(false);
-  }, [profile?.avatar_url, profile?.avatar_path, profile?.avatar_file_id]);
+  }, [profile?.avatar_url, profile?.avatar_path]);
 
-  // Функции для работы с GitHub
+  const openEditModal = () => {
+    if (!profile) return;
+    const socials = parseSocialLinks(profile.links);
+    setEditError('');
+    setEditForm({
+      name: profile.name || '',
+      lastname: profile.lastname || '',
+      username: profile.username || '',
+      university: profile.university || '',
+      faculty: profile.faculty || '',
+      course: profile.course || 1,
+      info: profile.info || '',
+      github: socials.github || '',
+      telegram: socials.telegram || '',
+      vk: socials.vk || '',
+      instagram: socials.instagram || '',
+      interestsText: (profile.interests || []).join(', '),
+      skillsText: (profile.skills || []).join(', '),
+    });
+    setEditOpen(true);
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setEditError('');
+    const links = [editForm.github, editForm.telegram, editForm.vk, editForm.instagram]
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const interests = editForm.interestsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const skills = editForm.skillsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    try {
+      await dispatch(
+        updateProfile({
+          name: editForm.name.trim(),
+          lastname: editForm.lastname.trim(),
+          username: editForm.username.trim().replace(/^@+/, ''),
+          university: editForm.university.trim(),
+          faculty: editForm.faculty.trim(),
+          course: Number(editForm.course) || 1,
+          info: editForm.info.trim(),
+          links,
+          interests,
+          skills,
+        })
+      ).unwrap();
+      setEditOpen(false);
+    } catch (err) {
+      setEditError(formatApiError(err, 'Не удалось сохранить изменения'));
+    }
+  };
+
+  const handleAvatarFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setGitHubError('Размер аватара не должен превышать 5 МБ');
+      return;
+    }
+    const fd = new FormData();
+    fd.append('avatar', file);
+    try {
+      await dispatch(uploadAvatar(fd)).unwrap();
+      await dispatch(fetchProfile());
+    } catch (err) {
+      setGitHubError(formatApiError(err, 'Не удалось загрузить аватар'));
+    }
+  };
+
+  const handleDeleteAvatar = async () => {
+    if (!window.confirm('Удалить текущий аватар?')) return;
+    try {
+      await dispatch(deleteAvatar()).unwrap();
+    } catch (err) {
+      setGitHubError(formatApiError(err));
+    }
+  };
+
   const loginWithGitHub = () => {
-    setIsGitHubLoading(true);
+    if (!GITHUB_CLIENT_ID) {
+      setGitHubError('GitHub OAuth (VITE_GITHUB_CLIENT_ID) не настроен на сервере. Публичные репозитории работают и без него!');
+      return;
+    }
+    setGitHubLoading(true);
     setGitHubError('');
     const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
-    // Добавляем scope 'repo' для доступа к репозиториям
     window.location.assign(
-      `https://github.com/login/oauth/authorize?client_id=${CLIENT_ID}&redirect_uri=${redirectUri}&scope=user:email repo`
+      `https://github.com/login/oauth/authorize?client_id=${GITHUB_CLIENT_ID}&redirect_uri=${redirectUri}&scope=user:email%20repo`
     );
   };
 
-  // Выход из системы
-  const handleLogout = async () => {
-    try {
-      console.log('🔌 Logging out...');
-      
-      // Отключаем WebSocket
-      websocketService.disconnect();
-      
-      // Очищаем Redux
-      dispatch(clearProfile());
-      
-      // Очищаем localStorage
-      localStorage.removeItem('token');
-      localStorage.removeItem('profile');
-      
-      // Редирект на логин
-      navigate('/login');
-      
-    } catch (error) {
-      console.error('❌ Logout error:', error);
-    }
+  const handleLogout = () => {
+    dispatch(logout());
+    dispatch(clearProfile());
+    dispatch(resetChatState());
+    dispatch(resetProjectsState());
+    navigate('/login');
   };
 
-  // Навигация
-  const goToLogin = () => navigate('/login');
-  const goToRegister = () => navigate('/registr');
-
-  // Безопасное получение ссылок
-  const getSocialLink = (links, index) => {
-    if (!links || !Array.isArray(links)) return null;
-    const link = links[index];
-    return link && link !== '#' && link.trim() !== '' ? link : null;
-  };
-
-  // Компонент для безопасных ссылок
-  const SafeSocialLink = ({ href, children, isConnected = false }) => {
-    if (!href) {
-      return (
-        <span className="text-gray-600 cursor-not-allowed opacity-50" title="Ссылка не указана">
-          {children}
-        </span>
-      );
-    }
-
-    return (
-      <a 
-        href={href} 
-        target="_blank" 
-        rel="noopener noreferrer"
-        className={`transition-all duration-300 hover:scale-110 ${
-          isConnected ? 'text-green-400 hover:text-green-300' : 'text-gray-400 hover:text-purple-400'
-        }`}
-        title={isConnected ? 'Подключено' : 'Перейти'}
-      >
-        {children}
-      </a>
-    );
-  };
-
-  // Пока данные загружаются
   if (isLoading && !profile) {
     return (
       <Header>
-        <div className="bg-black p-6 min-h-screen flex items-center justify-center">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto mb-4"></div>
-            <p className="text-gray-400">Загрузка профиля...</p>
-          </div>
+        <div className="py-20 text-center">
+          <div className="w-10 h-10 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-gray-500">Загрузка профиля...</p>
         </div>
       </Header>
     );
   }
 
-  // Если произошла ошибка и нет профиля
-  if (error && !profile) {
-    return (
-      <Header>
-        <div className="bg-black p-6 min-h-screen flex items-center justify-center">
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-8 max-w-md w-full">
-            <h1 className="text-2xl text-white text-center mb-6">STUDNET</h1>
-            
-            <div className="text-red-400 mb-6 p-4 bg-red-900/20 rounded-lg">
-              Ошибка загрузки профиля
-            </div>
-            
-            <div className="space-y-4">
-              <button 
-                type="button"
-                onClick={goToLogin}
-                className="w-full px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all duration-300 hover:scale-105"
-              >
-                Войти
-              </button>
-              
-              <button 
-                onClick={goToRegister}
-                type="button"
-                className="w-full px-6 py-3 bg-gray-800 hover:bg-gray-700 text-white font-bold rounded-lg transition-all duration-300 hover:scale-105"
-              >
-                Зарегистрироваться
-              </button>
-            </div>
-          </div>
-        </div>
-      </Header>
-    );
-  }
-
-  // Если профиль не загружен
   if (!profile) {
     return (
       <Header>
-        <div className="bg-black p-6 min-h-screen flex items-center justify-center">
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-8 max-w-md w-full">
-            <h1 className="text-2xl text-white text-center mb-6">STUDNET</h1>
-            
-            <div className="text-gray-400 mb-6 text-center">
-              Профиль не найден
-            </div>
-            
-            <div className="space-y-4">
-              <button 
-                type="button"
-                onClick={goToLogin}
-                className="w-full px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg transition-all duration-300 hover:scale-105"
-              >
-                Войти
-              </button>
-            </div>
-          </div>
+        <div className="max-w-md mx-auto mt-14 p-8 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-center">
+          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Профиль не найден</h2>
+          <p className="text-sm text-gray-500 mb-6">{error ? formatApiError(error) : 'Войдите в аккаунт'}</p>
+          <button
+            onClick={() => navigate('/login')}
+            className="w-full py-2.5 rounded-xl bg-purple-600 text-white font-semibold"
+          >
+            Войти
+          </button>
         </div>
       </Header>
     );
   }
 
-  // Формируем данные для отображения
-  const userData = {
-    name: profile.name || "Не указано",
-    surname: profile.lastname || "Не указано",
-    nickname: profile.username || `@user${profile.id || ''}`,
-    avatar: (() => {
-      const rawAvatar = profile.avatar_url || profile.avatar_path || profile.avatar || null
-      if (!rawAvatar || avatarError) return 'https://via.placeholder.com/150'
-      return normalizeAssetUrl(rawAvatar)
-    })(),
-    university: profile.university || "Не указано",
-    course: profile.course || "Не указано",
-    faculty: profile.faculty || "Не указано",
-    description: profile.info || "Расскажите о себе...",
-    links: {
-      github: getSocialLink(profile.links, 0),
-      telegram: getSocialLink(profile.links, 1),
-      vk: getSocialLink(profile.links, 2),
-      instagram: getSocialLink(profile.links, 3)
-    },
-    interests: Array.isArray(profile.interests) ? profile.interests : [],
-    skills: Array.isArray(profile.skills) ? profile.skills : [],
-    projects: userProjects
-  };
+  const fullName = [profile.name, profile.lastname].filter(Boolean).join(' ') || profile.username || 'Пользователь';
+  const initials = fullName.slice(0, 2).toUpperCase();
+  const rawAvatar = normalizeAssetUrl(profile.avatar_url || profile.avatar_path || '');
+  const socials = parseSocialLinks(profile.links);
+  const gitHubConnected = Boolean(profile.github_access_token);
 
   return (
     <Header>
-      <div className="bg-black p-4 md:p-6 min-h-screen">
-        {/* Основная информация */}
-        <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 md:p-8 mb-6 hover:border-gray-700 transition-all duration-300">
-          <div className="flex flex-col lg:flex-row items-start gap-8">
-            {/* Левая колонка - Аватар и основная информация */}
-            <div className="flex-1">
-              <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
-                {/* Аватар */}
-                <div className="flex-shrink-0">
-                  <img 
-                    src={userData.avatar}
-                    alt="Аватар пользователя"
-                    className="w-28 h-28 md:w-32 md:h-32 rounded-full object-cover border-4 border-purple-600 shadow-lg shadow-purple-500/20"
-                    onError={() => setAvatarError(true)}
-                  />
-                </div>
-                
-                {/* Информация */}
-                <div className="flex-1">
-                  <div className="flex flex-col md:flex-row md:items-center gap-2 md:gap-4 mb-3">
-                    <h1 className="text-2xl md:text-3xl font-bold text-white break-words">
-                      {userData.name} {userData.surname}
-                    </h1>
-                    <span className="text-purple-400 font-medium bg-purple-900/30 px-3 py-1 rounded-full text-sm md:text-base truncate max-w-full self-start">
-                      {userData.nickname}
-                    </span>
-                  </div>
-                  
-                  {/* Образование */}
-                  <div className="flex flex-wrap gap-3 mb-4">
-                    <div className="flex items-center gap-2 bg-gray-800/50 px-3 py-1.5 rounded-lg">
-                      <FaUniversity className="text-purple-400" />
-                      <span className="text-gray-300 text-sm md:text-base">{userData.university}</span>
-                    </div>
-                    <div className="flex items-center gap-2 bg-gray-800/50 px-3 py-1.5 rounded-lg">
-                      <FaBook className="text-purple-400" />
-                      <span className="text-gray-300 text-sm md:text-base">{userData.course}</span>
-                    </div>
-                  </div>
-                  <p className="text-gray-300 mb-4 leading-relaxed text-sm md:text-base break-words">
-                    {userData.description}
-                  </p>
-
-                  {/* Соцсети */}
-                  <div className="flex gap-4 items-center">
-                    <SafeSocialLink href={userData.links.github} isConnected={gitHubConnected}>
-                      <div className="flex items-center gap-2">
-                        <FaGithub size={20} className="md:w-6 md:h-6" />
-                        {gitHubConnected && (
-                          <FaCheck className="text-green-400 text-xs md:text-sm" />
-                        )}
-                      </div>
-                    </SafeSocialLink>
-                    <SafeSocialLink href={userData.links.telegram}>
-                      <FaTelegram size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                    <SafeSocialLink href={userData.links.vk}>
-                      <FaVk size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                    <SafeSocialLink href={userData.links.instagram}>
-                      <FaInstagram size={20} className="md:w-6 md:h-6" />
-                    </SafeSocialLink>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            {/* Правая колонка - Действия */}
-            <div className="w-full lg:w-auto">
-              <div className="space-y-4">
-                {gitHubError && (
-                  <div className="text-red-400 text-sm bg-red-900/20 p-3 rounded-lg">
-                    {gitHubError}
-                  </div>
-                )}
-                
-                {gitHubConnected && (
-                  <div className="text-green-400 text-sm bg-green-900/20 p-3 rounded-lg flex items-center justify-center gap-2">
-                    <FaCheck />
-                    GitHub подключен
-                  </div>
-                )}
-                
-                <button 
-                  type="button"
-                  onClick={loginWithGitHub}
-                  disabled={isGitHubLoading || gitHubConnected}
-                  className={`w-full lg:w-64 px-4 py-3 text-white font-bold rounded-xl transition-all duration-300 hover:scale-105 shadow-lg flex items-center justify-center gap-2 ${
-                    gitHubConnected 
-                      ? 'bg-green-600 hover:bg-green-700 shadow-green-500/20 cursor-not-allowed' 
-                      : 'bg-purple-600 hover:bg-purple-700 shadow-purple-500/20'
-                  } disabled:opacity-50 disabled:cursor-not-allowed`}
-                >
-                  {isGitHubLoading ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      Подключение...
-                    </>
-                  ) : gitHubConnected ? (
-                    <>
-                      <FaCheck />
-                      GitHub подключен
-                    </>
+      <div className="max-w-6xl mx-auto space-y-6">
+        {/* Profile Header Card */}
+        <div className="rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 sm:p-8 shadow-sm">
+          <div className="flex flex-col lg:flex-row items-start justify-between gap-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 flex-1 min-w-0">
+              {/* Avatar with upload button */}
+              <div className="relative group shrink-0">
+                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-3xl font-bold flex items-center justify-center overflow-hidden ring-4 ring-purple-500/20 shadow-lg">
+                  {rawAvatar && !avatarError ? (
+                    <img
+                      src={rawAvatar}
+                      alt={fullName}
+                      onError={() => setAvatarError(true)}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
-                    <>
-                      <FaGithub />
-                      Подключить GitHub
-                    </>
+                    initials
                   )}
-                </button>
-                
-                <button 
-                  type="button"
-                  onClick={handleLogout}
-                  className="w-full lg:w-64 px-4 py-3 bg-red-500 hover:bg-red-600 text-white font-bold rounded-xl transition-all duration-300 hover:scale-105 shadow-lg shadow-red-500/20 flex items-center justify-center gap-2"
-                >
-                  <FaSignOutAlt />
-                  Выйти
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Интересы и навыки */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-          {/* Интересы */}
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-purple-400" />
-              Интересы
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              {userData.interests.length > 0 ? (
-                userData.interests.map((interest, index) => (
-                  <span 
-                    key={index}
-                    className="px-4 py-2 bg-purple-900/40 text-purple-300 rounded-full text-sm font-medium hover:bg-purple-800/60 hover:text-white transition-all duration-300 cursor-pointer border border-purple-800/50"
-                  >
-                    {interest}
-                  </span>
-                ))
-              ) : (
-                <span className="text-gray-400 italic">Интересы не указаны</span>
-              )}
-            </div>
-          </div>
-
-          {/* Навыки */}
-          <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-            <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-blue-400" />
-              Навыки
-            </h2>
-            <div className="flex flex-wrap gap-3">
-              {userData.skills.length > 0 ? (
-                userData.skills.map((skill, index) => (
-                  <span 
-                    key={index}
-                    className="px-4 py-2 bg-blue-900/40 text-blue-300 rounded-full text-sm font-medium hover:bg-blue-800/60 hover:text-white transition-all duration-300 cursor-pointer border border-blue-800/50"
-                  >
-                    {skill}
-                  </span>
-                ))
-              ) : (
-                <span className="text-gray-400 italic">Навыки не указаны</span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Проекты */}
-        <div className="bg-gray-900/80 backdrop-blur-sm rounded-2xl border border-gray-800 p-6 hover:border-gray-700 transition-all duration-300">
-          <h2 className="text-xl font-bold text-white mb-6">Проекты</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {projectsLoading ? (
-              <div className="col-span-full text-center text-gray-400 py-8 italic">
-                Загрузка проектов...
-              </div>
-            ) : null}
-            {userData.projects.length > 0 ? (
-              userData.projects.map((project, index) => {
-                const tagList = Array.isArray(project.tags)
-                  ? project.tags
-                  : (Array.isArray(project.technologies) ? project.technologies : []);
-                return (
-                <div key={project.id != null ? String(project.id) : index} className="bg-gray-800/30 border border-gray-700 rounded-xl p-5 hover:border-purple-600/50 hover:shadow-lg hover:shadow-purple-500/10 transition-all duration-300 group">
-                  <h3 className="text-lg font-semibold text-white mb-2 group-hover:text-purple-300 transition-colors">
-                    {project.name || `Проект ${index + 1}`}
-                  </h3>
-                  <p className="text-gray-400 text-sm mb-4 group-hover:text-gray-300 transition-colors line-clamp-2 break-words">
-                    {project.description || "Описание проекта отсутствует"}
-                  </p>
-                  
-                  {tagList.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      {tagList.map((tech, techIndex) => (
-                        <span 
-                          key={techIndex}
-                          className="px-3 py-1 bg-gray-700/50 text-gray-300 rounded-full text-xs border border-gray-600/50 group-hover:border-gray-500 transition-colors"
-                        >
-                          {tech}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  
-                  <Link
-                    to={project?.id ? `/projects/${project.id}` : '/projects'}
-                    className="text-purple-400 hover:text-purple-300 font-medium text-sm transition-colors flex items-center gap-1 group-hover:gap-2 duration-300"
-                  >
-                    Посмотреть проект
-                    <span className="group-hover:translate-x-1 transition-transform">→</span>
-                  </Link>
                 </div>
-              );
-              })
-            ) : (
-              <div className="col-span-full text-center text-gray-400 py-8 italic">
-                Проекты не добавлены
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleAvatarFile}
+                />
+                <button
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={avatarUploading}
+                  className="absolute bottom-1.5 right-1.5 w-9 h-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-lg transition-transform hover:scale-105"
+                  title="Загрузить новый аватар"
+                >
+                  <FaCamera size={14} />
+                </button>
+                {rawAvatar && !avatarError && (
+                  <button
+                    onClick={handleDeleteAvatar}
+                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/60 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all"
+                    title="Удалить аватар"
+                  >
+                    <FaTrash size={11} />
+                  </button>
+                )}
               </div>
-            )}
+
+              {/* Bio & Info */}
+              <div className="flex-1 min-w-0 space-y-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white break-words">
+                    {fullName}
+                  </h1>
+                  {profile.username && (
+                    <span className="px-3 py-1 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs font-semibold">
+                      @{profile.username}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {profile.university && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <FaUniversity className="text-purple-500" /> {profile.university}
+                    </span>
+                  )}
+                  {profile.faculty && (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <FaGraduationCap className="text-indigo-500" /> {profile.faculty}
+                    </span>
+                  )}
+                  {profile.course ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
+                      <FaBook className="text-blue-500" /> {profile.course} курс
+                    </span>
+                  ) : null}
+                </div>
+
+                <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed max-w-2xl">
+                  {profile.info || 'Расскажите о себе, своих целях и проектах — нажмите «Редактировать».'}
+                </p>
+
+                {/* Social Links */}
+                <div className="flex items-center gap-3 pt-1">
+                  {socials.github && (
+                    <a
+                      href={socials.github}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:text-purple-500"
+                      title="GitHub"
+                    >
+                      <FaGithub size={18} />
+                    </a>
+                  )}
+                  {socials.telegram && (
+                    <a
+                      href={socials.telegram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-sky-500 hover:scale-105 transition-transform"
+                      title="Telegram"
+                    >
+                      <FaTelegram size={18} />
+                    </a>
+                  )}
+                  {socials.vk && (
+                    <a
+                      href={socials.vk}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-blue-500 hover:scale-105 transition-transform"
+                      title="VK"
+                    >
+                      <FaVk size={18} />
+                    </a>
+                  )}
+                  {socials.instagram && (
+                    <a
+                      href={socials.instagram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-pink-500 hover:scale-105 transition-transform"
+                      title="Instagram"
+                    >
+                      <FaInstagram size={18} />
+                    </a>
+                  )}
+                  {socials.other.map((u, i) => (
+                    <a
+                      key={i}
+                      href={u}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-purple-500"
+                      title={u}
+                    >
+                      <FaGlobe size={16} />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2.5 w-full lg:w-56 shrink-0">
+              <button
+                onClick={openEditModal}
+                className="w-full px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <FaEdit size={14} /> Редактировать
+              </button>
+
+              <button
+                onClick={loginWithGitHub}
+                disabled={gitHubLoading || gitHubConnected}
+                className={`w-full px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                  gitHubConnected
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 cursor-default'
+                    : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-white'
+                }`}
+              >
+                {gitHubConnected ? (
+                  <>
+                    <FaCheck /> GitHub подключён
+                  </>
+                ) : (
+                  <>
+                    <FaGithub /> {gitHubLoading ? 'Подключение...' : 'Подключить GitHub'}
+                  </>
+                )}
+              </button>
+
+              <button
+                onClick={handleLogout}
+                className="w-full px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-600 text-red-500 hover:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+              >
+                <FaSignOutAlt size={14} /> Выйти
+              </button>
+
+              {gitHubError && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 p-2.5 rounded-xl">
+                  {gitHubError}
+                </p>
+              )}
+            </div>
           </div>
+        </div>
+
+        {/* Skills & Interests */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+              <FaCode className="text-purple-500" /> Интересы
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {(profile.interests || []).length > 0 ? (
+                profile.interests.map((item, idx) => (
+                  <span
+                    key={idx}
+                    className="px-3 py-1 rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-300 text-xs font-semibold"
+                  >
+                    {item}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-gray-500">Не указаны</span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
+              <FaCode className="text-blue-500" /> Навыки и стек
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {(profile.skills || []).length > 0 ? (
+                profile.skills.map((item, idx) => (
+                  <span
+                    key={idx}
+                    className="px-3 py-1 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-300 text-xs font-semibold"
+                  >
+                    {item}
+                  </span>
+                ))
+              ) : (
+                <span className="text-xs text-gray-500">Не указаны</span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* User Projects */}
+        <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-base font-bold text-gray-900 dark:text-white">
+              Мои проекты ({userProjects.length})
+            </h2>
+            <Link
+              to="/projects/create"
+              className="text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+            >
+              + Создать проект
+            </Link>
+          </div>
+          {projectsLoading ? (
+            <p className="text-sm text-gray-400 py-6 text-center">Загрузка проектов...</p>
+          ) : userProjects.length === 0 ? (
+            <p className="text-sm text-gray-500 py-6 text-center">У вас пока нет проектов.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {userProjects.map((project) => (
+                <Link
+                  key={project.id}
+                  to={`/projects/${project.id}`}
+                  className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 hover:border-purple-500/60 transition-all group"
+                >
+                  <h3 className="font-bold text-sm text-gray-900 dark:text-white group-hover:text-purple-500 mb-1 truncate">
+                    {project.name}
+                  </h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-3">
+                    {project.description || 'Описание не заполнено'}
+                  </p>
+                  <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
+                    Открыть →
+                  </span>
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
       </div>
+
+      {/* EDIT PROFILE MODAL */}
+      {editOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white">Редактировать профиль</h3>
+              <button onClick={() => setEditOpen(false)} className="text-gray-400">
+                <FiX size={20} />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+                {editError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Имя *</label>
+                  <input
+                    required
+                    value={editForm.name}
+                    onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Фамилия *</label>
+                  <input
+                    required
+                    value={editForm.lastname}
+                    onChange={(e) => setEditForm((p) => ({ ...p, lastname: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Никнейм *</label>
+                  <input
+                    required
+                    value={editForm.username}
+                    onChange={(e) => setEditForm((p) => ({ ...p, username: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">ВУЗ</label>
+                  <input
+                    value={editForm.university}
+                    onChange={(e) => setEditForm((p) => ({ ...p, university: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Факультет</label>
+                  <input
+                    value={editForm.faculty}
+                    onChange={(e) => setEditForm((p) => ({ ...p, faculty: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Курс</label>
+                  <select
+                    value={editForm.course}
+                    onChange={(e) => setEditForm((p) => ({ ...p, course: Number(e.target.value) }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((c) => (
+                      <option key={c} value={c}>
+                        {c} курс
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">О себе</label>
+                <textarea
+                  rows={3}
+                  value={editForm.info}
+                  onChange={(e) => setEditForm((p) => ({ ...p, info: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  placeholder="GitHub URL"
+                  value={editForm.github}
+                  onChange={(e) => setEditForm((p) => ({ ...p, github: e.target.value }))}
+                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+                <input
+                  placeholder="Telegram URL (https://t.me/...)"
+                  value={editForm.telegram}
+                  onChange={(e) => setEditForm((p) => ({ ...p, telegram: e.target.value }))}
+                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+                <input
+                  placeholder="VK URL"
+                  value={editForm.vk}
+                  onChange={(e) => setEditForm((p) => ({ ...p, vk: e.target.value }))}
+                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+                <input
+                  placeholder="Instagram URL"
+                  value={editForm.instagram}
+                  onChange={(e) => setEditForm((p) => ({ ...p, instagram: e.target.value }))}
+                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Интересы (через запятую)</label>
+                <input
+                  value={editForm.interestsText}
+                  onChange={(e) => setEditForm((p) => ({ ...p, interestsText: e.target.value }))}
+                  placeholder="AI, Web, Design, Startup"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-500 mb-1">Навыки (через запятую)</label>
+                <input
+                  value={editForm.skillsText}
+                  onChange={(e) => setEditForm((p) => ({ ...p, skillsText: e.target.value }))}
+                  placeholder="React, Python, FastAPI, PostgreSQL"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+                >
+                  {isSaving ? 'Сохранение...' : 'Сохранить'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </Header>
-  )
+  );
 }

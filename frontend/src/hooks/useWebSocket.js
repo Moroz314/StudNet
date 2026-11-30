@@ -1,261 +1,335 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
-import { useDispatch, useSelector } from 'react-redux'
-import { websocketService } from '../services/websocket'
-import { chatAPI } from '../services/api'
+import { useEffect, useCallback, useRef } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { websocketService } from '../services/websocket';
 import {
+  setWsConnected,
   messageReceived,
   messageEdited,
   messageDeleted,
+  messageReactionUpdated,
+  messagePinnedUpdated,
   userTyping,
   userStopTyping,
+  setPresenceSnapshot,
   userPresence,
-  chatMarkedAsRead,
-  updateMessageReadStatus,
+  upsertChat,
+  removeChat,
+  clearChatMessages,
+  markMessageAsRead,
   markAllMessagesAsReadInChat,
-  updateChatsFromWebSocket
-} from '../store/slices/chatSlice'
+  updateMessageLikeState,
+  fetchChats,
+} from '../store/slices/chatSlice';
 
-export const useWebSocket = () => {
-  const dispatch = useDispatch()
-  const [isConnected, setIsConnected] = useState(false)
-  const eventHandlersRef = useRef(new Map())
-  const userIdRef = useRef(null)
-  const tokenRef = useRef(null)
-  const prevUserIdRef = useRef(null)
-  
-  const { profile } = useSelector(state => state.profile)
-  const { currentChat } = useSelector(state => state.chat)
-  
-  const token = localStorage.getItem('token') || localStorage.getItem('access_token')
-  const userId = profile?.id || profile?.user_id
+/**
+ * ЕДИНСТВЕННЫЙ глобальный WebSocket-менеджер (вызывается 1 раз в App.jsx).
+ * Исключает дублирование обработчиков, синхронизирует чаты, каналы, присутствие,
+ * реакции, закрепления, совместную работу в Workspace Studio и уведомления.
+ */
+export const useGlobalWebSocket = (userId) => {
+  const dispatch = useDispatch();
+  const currentChatRef = useRef(null);
+  const currentUserIdRef = useRef(userId);
+  const typingTimersRef = useRef({});
+
+  const currentChat = useSelector((state) => state.chat.currentChat);
 
   useEffect(() => {
-    userIdRef.current = userId || null
-    tokenRef.current = token || null
-  }, [userId, token])
-  
-  // Функция очистки обработчиков
-  const cleanupEventHandlers = useCallback(() => {
-    console.log('🧹 useWebSocket: Cleaning up event handlers')
-    eventHandlersRef.current.forEach((handler, event) => {
-      websocketService.off(event, handler)
-    })
-    eventHandlersRef.current.clear()
-  }, [])
+    currentChatRef.current = currentChat;
+  }, [currentChat]);
 
-  // Ставим обработчики ОДИН РАЗ на жизненный цикл хука.
-  // Внутри handlers используем refs, чтобы не отписываться/подписываться на каждый ререндер.
   useEffect(() => {
-    console.log('🔧 useWebSocket: Installing event handlers (once)')
+    currentUserIdRef.current = userId;
+  }, [userId]);
 
-    if (eventHandlersRef.current.size > 0) {
-      cleanupEventHandlers()
+  useEffect(() => {
+    if (!userId) {
+      if (websocketService.isConnected()) {
+        websocketService.disconnect();
+      }
+      dispatch(setWsConnected(false));
+      return;
     }
 
-    const handlers = {
-      connected: () => {
-        console.log('✅ useWebSocket: Connected')
-        setIsConnected(true)
-      },
-      disconnected: () => {
-        console.log('🔌 useWebSocket: Disconnected')
-        setIsConnected(false)
-      },
-      error: (error) => {
-        console.error('❌ useWebSocket: WebSocket error', error)
-      },
-      pong: () => {
-        // heartbeat ack, состояние не меняем
-      },
-      // уведомление о новом сообщении от бэкенда
-      new_message: (data) => {
-        console.log('📨 useWebSocket: New message received', data)
-        dispatch(messageReceived(data))
+    const unsubscribers = [];
+    const bind = (event, handler) => {
+      unsubscribers.push(websocketService.on(event, handler));
+    };
 
-        const myUserId = userIdRef.current
-        dispatch(updateChatsFromWebSocket({
+    bind('connected', () => {
+      dispatch(setWsConnected(true));
+      // Refresh chats after reconnect so nothing missed while offline
+      dispatch(fetchChats());
+    });
+
+    bind('disconnected', () => {
+      dispatch(setWsConnected(false));
+    });
+
+    bind('presence_snapshot', (data) => {
+      if (Array.isArray(data?.online_user_ids)) {
+        dispatch(setPresenceSnapshot(data.online_user_ids));
+      }
+    });
+
+    bind('user_presence', (data) => {
+      if (data?.user_id != null) {
+        dispatch(userPresence({ user_id: data.user_id, status: data.status }));
+      }
+    });
+
+    bind('new_message', (message) => {
+      if (!message?.chat_id) return;
+      const myUid = currentUserIdRef.current;
+      dispatch(messageReceived({ message, currentUserId: myUid }));
+
+      // If this chat is actively open in the visible tab and message is from someone else, mark read
+      const active = currentChatRef.current;
+      if (
+        active &&
+        String(active.id) === String(message.chat_id) &&
+        active.type !== 'channel' &&
+        String(message.user_id) !== String(myUid) &&
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible'
+      ) {
+        websocketService.markMessageAsRead(message.id, message.chat_id);
+      }
+
+      // Clear typing indicator for sender who just sent a message
+      dispatch(userStopTyping({ user_id: message.user_id, chat_id: message.chat_id }));
+    });
+
+    bind('channel_message', (payload) => {
+      const msg = payload?.message || payload;
+      const channelId = payload?.channel_id || msg?.chat_id;
+      if (!msg || !channelId) return;
+      dispatch(
+        messageReceived({
+          message: { ...msg, chat_id: channelId },
+          currentUserId: currentUserIdRef.current,
+        })
+      );
+    });
+
+    bind('message_edited', (message) => {
+      if (message?.id && message?.chat_id) {
+        dispatch(messageEdited(message));
+      }
+    });
+
+    bind('message_deleted', (data) => {
+      if (data?.message_id && data?.chat_id) {
+        dispatch(messageDeleted(data));
+      }
+    });
+
+    bind('message_reaction', (data) => {
+      if (data?.message_id && data?.chat_id) {
+        dispatch(messageReactionUpdated(data));
+      }
+    });
+
+    bind('message_pinned', (data) => {
+      if (data?.message_id && data?.chat_id) {
+        dispatch(messagePinnedUpdated(data));
+      }
+    });
+
+    bind('message_liked', (data) => {
+      if (!data?.message_id || !data?.chat_id) return;
+      const isMe = String(data.user_id) === String(currentUserIdRef.current);
+      dispatch(
+        updateMessageLikeState({
           chatId: data.chat_id,
-          updatedChat: {
-            last_message: data.content,
-            last_message_time: data.created_at,
-            unread_count: data.user_id !== myUserId ? 1 : 0
-          }
-        }))
-      },
-      message_edited: (data) => {
-        console.log('✏️ useWebSocket: Message edited', data)
-        dispatch(messageEdited(data))
-      },
-      message_deleted: (data) => {
-        console.log('🗑️ useWebSocket: Message deleted', data)
-        dispatch(messageDeleted(data))
-      },
-      user_typing: (data) => {
-        console.log('⌨️ useWebSocket: User typing', data)
-        dispatch(userTyping(data))
-      },
-      user_stop_typing: (data) => {
-        console.log('⏹️ useWebSocket: User stopped typing', data)
-        dispatch(userStopTyping(data))
-      },
-      user_presence: (data) => {
-        console.log('👤 useWebSocket: User presence', data)
-        dispatch(userPresence(data))
-      },
-      message_read: (data) => {
-        console.log('✓ useWebSocket: Message read', data)
-        if (!data?.message_id || !data?.user_id) return
-        dispatch(updateMessageReadStatus({
           messageId: data.message_id,
-          isRead: true,
-          userId: String(data.user_id)
-        }))
-      },
-      messages_read: (data) => {
-        console.log('✓✓ useWebSocket: Messages read', data)
-        if (!data?.chat_id || !data?.user_id) return
+          isLiked: isMe ? true : undefined,
+          likesCount: data.likes_count,
+        })
+      );
+    });
 
-        const readMessages = data.read_messages
+    bind('message_unliked', (data) => {
+      if (!data?.message_id || !data?.chat_id) return;
+      const isMe = String(data.user_id) === String(currentUserIdRef.current);
+      dispatch(
+        updateMessageLikeState({
+          chatId: data.chat_id,
+          messageId: data.message_id,
+          isLiked: isMe ? false : undefined,
+          likesCount: data.likes_count,
+        })
+      );
+    });
 
-        if (readMessages === 'all') {
-          dispatch(markAllMessagesAsReadInChat({
+    bind('channel_message_liked', (data) => {
+      if (!data?.message_id || !data?.channel_id) return;
+      const isMe = String(data.user_id) === String(currentUserIdRef.current);
+      dispatch(
+        updateMessageLikeState({
+          chatId: data.channel_id,
+          messageId: data.message_id,
+          isLiked: isMe ? true : undefined,
+          likesCount: data.likes_count,
+        })
+      );
+    });
+
+    bind('channel_message_unliked', (data) => {
+      if (!data?.message_id || !data?.channel_id) return;
+      const isMe = String(data.user_id) === String(currentUserIdRef.current);
+      dispatch(
+        updateMessageLikeState({
+          chatId: data.channel_id,
+          messageId: data.message_id,
+          isLiked: isMe ? false : undefined,
+          likesCount: data.likes_count,
+        })
+      );
+    });
+
+    bind('user_typing', (data) => {
+      if (!data?.chat_id || data?.user_id == null) return;
+      if (String(data.user_id) === String(currentUserIdRef.current)) return;
+
+      dispatch(userTyping(data));
+      const key = `${data.chat_id}:${data.user_id}`;
+      if (typingTimersRef.current[key]) clearTimeout(typingTimersRef.current[key]);
+      // Safety auto-expire after 5s in case remote user disconnects mid-typing
+      typingTimersRef.current[key] = setTimeout(() => {
+        dispatch(userStopTyping({ chat_id: data.chat_id, user_id: data.user_id }));
+        delete typingTimersRef.current[key];
+      }, 5000);
+    });
+
+    bind('user_stop_typing', (data) => {
+      if (!data?.chat_id || data?.user_id == null) return;
+      const key = `${data.chat_id}:${data.user_id}`;
+      if (typingTimersRef.current[key]) {
+        clearTimeout(typingTimersRef.current[key]);
+        delete typingTimersRef.current[key];
+      }
+      dispatch(userStopTyping(data));
+    });
+
+    bind('message_read', (data) => {
+      if (data?.message_id && data?.user_id != null) {
+        dispatch(
+          markMessageAsRead({
+            messageId: data.message_id,
+            userId: data.user_id,
             chatId: data.chat_id,
-            userId: String(data.user_id)
-          }))
-          return
-        }
-
-        if (Array.isArray(readMessages)) {
-          readMessages.forEach((messageId) => {
-            if (!messageId) return
-            dispatch(updateMessageReadStatus({
-              messageId,
-              isRead: true,
-              userId: String(data.user_id)
-            }))
           })
+        );
+      }
+    });
+
+    bind('messages_read', (data) => {
+      if (data?.chat_id && data?.user_id != null) {
+        dispatch(
+          markAllMessagesAsReadInChat({
+            chatId: data.chat_id,
+            userId: data.user_id,
+            readMessages: data.read_messages,
+          })
+        );
+      }
+    });
+
+    bind('chat_created', (chat) => {
+      if (chat?.id) dispatch(upsertChat(chat));
+    });
+
+    bind('chat_updated', (chat) => {
+      if (chat?.id) dispatch(upsertChat(chat));
+    });
+
+    bind('chat_deleted', (data) => {
+      if (data?.chat_id) dispatch(removeChat(data.chat_id));
+    });
+
+    bind('chat_cleared', (data) => {
+      if (data?.chat_id) dispatch(clearChatMessages(data.chat_id));
+    });
+
+    bind('user_removed_from_chat', (data) => {
+      if (data?.chat_id && String(data.removed_user_id) === String(currentUserIdRef.current)) {
+        dispatch(removeChat(data.chat_id));
+      }
+    });
+
+    bind('channel_deleted', (data) => {
+      if (data?.channel_id) dispatch(removeChat(data.channel_id));
+    });
+
+    // Live Workspace Studio sync (Whiteboard, Wiki Docs, Polls)
+    ['workspace_board_updated', 'workspace_board_deleted', 'workspace_doc_updated', 'workspace_doc_deleted', 'workspace_poll_updated'].forEach(
+      (evtName) => {
+        bind(evtName, (data) => {
+          window.dispatchEvent(new CustomEvent('studnet:studio_event', { detail: { event: evtName, data } }));
+        });
+      }
+    );
+
+    // Live Notifications (friends, project invitations, announcements)
+    ['friend_notification', 'project_invitation_received', 'project_participant_joined', 'announcement_created', 'application_created', 'application_status_changed'].forEach(
+      (evtName) => {
+        bind(evtName, (data) => {
+          window.dispatchEvent(new CustomEvent('studnet:notification', { detail: { event: evtName, data } }));
+        });
+      }
+    );
+
+    // Connect now!
+    websocketService.connect(userId, { resetAttempts: true });
+
+    const handleOnline = () => {
+      if (!websocketService.isConnected() && currentUserIdRef.current) {
+        websocketService.connect(currentUserIdRef.current, { resetAttempts: true });
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && currentUserIdRef.current) {
+        if (!websocketService.isConnected()) {
+          websocketService.connect(currentUserIdRef.current, { resetAttempts: true });
         }
-      },
-      chat_marked_as_read: (data) => {
-        console.log('✓ useWebSocket: Chat marked as read', data)
-        dispatch(chatMarkedAsRead(data))
-      },
-      chat_created: (data) => {
-        console.log('🆕 useWebSocket: Chat created', data)
-        dispatch(updateChatsFromWebSocket({
-          chatId: data.id,
-          updatedChat: data
-        }))
       }
-    }
+    };
 
-    Object.entries(handlers).forEach(([event, handler]) => {
-      websocketService.on(event, handler)
-      eventHandlersRef.current.set(event, handler)
-    })
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
-      cleanupEventHandlers()
-    }
-  }, [dispatch, cleanupEventHandlers])
-  
-  // Функция подключения
-  const connect = useCallback(() => {
-    const t = tokenRef.current
-    const u = userIdRef.current
-    if (!t || !u) {
-      console.log('⏳ useWebSocket: Waiting for token or userId...')
-      return false
-    }
-    
-    console.log('🚀 useWebSocket: Connecting WebSocket...')
+      unsubscribers.forEach((unsub) => unsub());
+      Object.values(typingTimersRef.current).forEach(clearTimeout);
+      typingTimersRef.current = {};
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [userId, dispatch]);
+};
 
-    // Подключаемся (обработчики уже стоят)
-    websocketService.connect(u)
-    
-    return true
-  }, [])
-  
-  // Функция отключения
-  const disconnect = useCallback(() => {
-    console.log('🧹 useWebSocket: Cleaning up WebSocket')
-    
-    // Удаляем все обработчики
-    cleanupEventHandlers()
-    
-    // Отключаем WebSocket
-    websocketService.disconnect()
-    setIsConnected(false)
-  }, [cleanupEventHandlers])
-  
-  // 🔥 Управление подключением: подключаемся, когда есть token + userId
-  useEffect(() => {
-    console.log('🔄 useWebSocket: Connection effect', { userId, hasToken: !!token })
+/**
+ * Лёгкий хук-аксессор к состоянию и методам WebSocket (БЕЗ создания дублирующих подписок).
+ */
+export const useWebSocket = () => {
+  const isConnected = useSelector((state) => state.chat.wsConnected);
 
-    if (!token || !userId) return
+  const sendTyping = useCallback((chatId) => websocketService.sendTyping(chatId), []);
+  const sendStopTyping = useCallback((chatId) => websocketService.sendStopTyping(chatId), []);
+  const markMessageAsRead = useCallback((messageId, chatId) => websocketService.markMessageAsRead(messageId, chatId), []);
+  const markChatAsRead = useCallback((chatId, ids = [], markAll = true) => websocketService.markChatAsRead(chatId, ids, markAll), []);
+  const reactMessage = useCallback((messageId, chatId, emoji) => websocketService.reactMessage(messageId, chatId, emoji), []);
+  const getPresence = useCallback((userId) => websocketService.getPresence(userId), []);
 
-    // если пользователь сменился — делаем чистое переподключение
-    if (prevUserIdRef.current && prevUserIdRef.current !== userId) {
-      websocketService.disconnect()
-      setIsConnected(false)
-    }
-    prevUserIdRef.current = userId
-
-    // не откладываем, чтобы после reload быстро поднималось
-    connect()
-  }, [token, userId, connect])
-
-  // Reconnect-триггеры: возвращение онлайн / фокус таба
-  useEffect(() => {
-    const tryReconnect = () => {
-      const u = userIdRef.current
-      const t = tokenRef.current
-      if (!u || !t) return
-      if (websocketService.isConnected()) return
-      websocketService.connect(u)
-    }
-
-    const onOnline = () => {
-      console.log('🌐 useWebSocket: browser online -> reconnect')
-      tryReconnect()
-    }
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        console.log('👁️ useWebSocket: tab visible -> reconnect')
-        tryReconnect()
-      }
-    }
-
-    window.addEventListener('online', onOnline)
-    document.addEventListener('visibilitychange', onVisibility)
-
-    return () => {
-      window.removeEventListener('online', onOnline)
-      document.removeEventListener('visibilitychange', onVisibility)
-    }
-  }, [])
-  
-  useEffect(() => {
-    if (currentChat?.id && isConnected) {
-      console.log('useWebSocket: Auto marking chat as read:', currentChat.id)
-
-      websocketService.markChatAsRead(currentChat.id, [], true)
-
-      chatAPI.markChatAsRead(currentChat.id, [], true).catch((error) => {
-        console.warn('Failed to mark chat as read (REST):', error)
-      })
-    }
-  }, [currentChat, isConnected])
-  
   return {
     isConnected,
-    userId,
-    startTyping: (chatId) => websocketService.startTyping(chatId),
-    stopTyping: (chatId) => websocketService.stopTyping(chatId),
-    markMessageAsRead: (messageId, chatId) => websocketService.markMessageAsRead(messageId, chatId),
-    markChatAsRead: (chatId, messageIds = [], markAll = false) => websocketService.markChatAsRead(chatId, messageIds, markAll),
-    connect, // 🔥 Экспортируем функцию подключения
-    disconnect
-  }
-}
+    sendTyping,
+    sendStopTyping,
+    markMessageAsRead,
+    markChatAsRead,
+    reactMessage,
+    getPresence,
+  };
+};

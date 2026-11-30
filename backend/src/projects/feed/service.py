@@ -292,7 +292,7 @@ class FeedService:
         return LikeResponse(
             post_id=post_id,
             likes_count=updated_post.likes_count if updated_post else post.likes_count,
-            is_liked=result
+            is_liked=True
         )
 
     async def unlike_post(self, post_id: UUID) -> LikeResponse:
@@ -300,14 +300,14 @@ class FeedService:
         if not post:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Post not found")
 
-        result = self.feed_repo.unlike_post(post_id, self.user_id)
+        self.feed_repo.unlike_post(post_id, self.user_id)
         self._invalidate_liked_cache()
 
         updated_post = self.feed_repo.get_post_by_id(post_id)
         return LikeResponse(
             post_id=post_id,
             likes_count=updated_post.likes_count if updated_post else post.likes_count,
-            is_liked=not result
+            is_liked=False
         )
 
     async def get_user_liked_posts(self, limit: int = 20, offset: int = 0) -> FeedResponse:

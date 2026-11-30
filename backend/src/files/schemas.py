@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field
 from typing import Optional, List
 from uuid import UUID
 from datetime import datetime
@@ -16,6 +16,7 @@ class FileType(str, Enum):
     APPLICATION_FILE = "application_file"
     PROJECT_POST_FILE = "project_post_file"
     TASK_ATTACHMENT = "task_attachment"
+    CHAMPIONSHIP_FILE = "championship_file"
     OTHER = "other"
 
 
@@ -52,6 +53,9 @@ FILE_VALIDATION_CONFIGS = {
     ),
     FileType.USER_DOCUMENT: FileValidationConfig(
         max_size_mb=25
+    ),
+    FileType.CHAMPIONSHIP_FILE: FileValidationConfig(
+        max_size_mb=50
     ),
     FileType.OTHER: FileValidationConfig(
         max_size_mb=50

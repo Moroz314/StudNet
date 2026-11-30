@@ -1,1516 +1,2168 @@
-// components/Chats/ScreenChat.jsx
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { useDispatch } from 'react-redux'
-import { GoComment, GoArrowLeft, GoArrowUp, GoPaperclip, GoPlus, GoX } from 'react-icons/go'
-import { useChat } from '../../hooks/useChat'
-import { chatAPI, normalizeAssetUrl, searchAPI } from '../../services/api'
-import { clearChatMessages, setMessagesForChat } from '../../store/slices/chatSlice'
-import { IoCheckmarkDoneOutline } from "react-icons/io5";
-import * as ContextMenu from '@radix-ui/react-context-menu';
-import { FaPen, FaReply, FaReplyAll, FaRegTrashAlt, FaCopy, FaCheckCircle, FaTrash, FaUserFriends } from "react-icons/fa";
-import { TbPinFilled } from "react-icons/tb";
-import { FiCopy, FiCheck } from "react-icons/fi";
-import { FaHeart, FaRegHeart } from "react-icons/fa";
-import { FiFileText, FiArchive, FiFile, FiMusic, FiCode, FiFileMinus } from "react-icons/fi";
-import { updateMessageLikeState } from '../../store/slices/chatSlice'
-import { channelAPI, projectsAPI } from '../../services/api'
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { useDispatch } from 'react-redux';
+import { Link } from 'react-router-dom';
+import {
+  FiArrowLeft,
+  FiSearch,
+  FiPaperclip,
+  FiSend,
+  FiSmile,
+  FiMic,
+  FiX,
+  FiEdit2,
+  FiTrash2,
+  FiCopy,
+  FiCheck,
+  FiCornerUpLeft,
+  FiCornerUpRight,
+  FiInfo,
+  FiUsers,
+  FiChevronDown,
+  FiChevronUp,
+  FiDownload,
+  FiFile,
+  FiFileText,
+  FiImage,
+  FiUserPlus,
+  FiLogOut,
+  FiCheckSquare,
+  FiShield,
+} from 'react-icons/fi';
+import { TbPin, TbPinFilled } from 'react-icons/tb';
+import { IoCheckmarkOutline, IoCheckmarkDoneOutline } from 'react-icons/io5';
+import { useChat } from '../../hooks/useChat';
+import { chatAPI, channelAPI, projectsAPI, searchAPI, normalizeAssetUrl } from '../../services/api';
+import {
+  messageReceived,
+  upsertChat,
+  removeChat,
+  clearChatMessages,
+} from '../../store/slices/chatSlice';
+import VoiceMessagePlayer from './VoiceMessagePlayer';
+
+const QUICK_REACTIONS = ['👍', '❤️', '🔥', '😂', '😮', '😢', '👏', '🎉'];
+const EMOJI_PALETTE = [
+  '😀', '😂', '🥰', '😎', '🤔', '😅', '🥳', '🤯',
+  '👍', '👎', '❤️', '🔥', '🎉', '🚀', '💯', '👏',
+  '🙌', '👀', '💡', '⚡', '✅', '❌', '📌', '💻',
+  '🎯', '🏆', '📚', '☕', '🤝', '🙏', '✨', '💪',
+];
+
+function formatTime(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatDateDivider(ts) {
+  if (!ts) return '';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const sameDay = (a, b) =>
+    a.getDate() === b.getDate() &&
+    a.getMonth() === b.getMonth() &&
+    a.getFullYear() === b.getFullYear();
+
+  if (sameDay(d, now)) return 'Сегодня';
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (sameDay(d, yesterday)) return 'Вчера';
+  return d.toLocaleDateString('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined,
+  });
+}
+
+function formatFileSize(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// Форматирование текста: ссылки, **жирный**, `код`, ```блок кода```
+function renderFormattedText(text, isOwn) {
+  if (!text) return null;
+  const codeBlockParts = text.split(/(```[\s\S]*?```)/g);
+  return codeBlockParts.map((part, idx) => {
+    if (part.startsWith('```') && part.endsWith('```') && part.length >= 6) {
+      const code = part.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, '');
+      return (
+        <pre
+          key={idx}
+          className={`my-1.5 p-2.5 rounded-lg text-xs font-mono overflow-x-auto ${
+            isOwn ? 'bg-black/25 text-purple-50' : 'bg-gray-900 text-emerald-300'
+          }`}
+        >
+          <code>{code}</code>
+        </pre>
+      );
+    }
+
+    const tokens = part.split(/(`[^`]+`|https?:\/\/[^\s]+|\*\*[^*]+\*\*)/g);
+    return (
+      <span key={idx} className="whitespace-pre-wrap break-words">
+        {tokens.map((tok, tIdx) => {
+          if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
+            return (
+              <code
+                key={tIdx}
+                className={`px-1.5 py-0.5 rounded font-mono text-[12px] ${
+                  isOwn ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-800 text-purple-600 dark:text-purple-300'
+                }`}
+              >
+                {tok.slice(1, -1)}
+              </code>
+            );
+          }
+          if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+            return <strong key={tIdx}>{tok.slice(2, -2)}</strong>;
+          }
+          if (/^https?:\/\//.test(tok)) {
+            return (
+              <a
+                key={tIdx}
+                href={tok}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`underline break-all ${
+                  isOwn ? 'text-purple-100 hover:text-white' : 'text-purple-600 dark:text-purple-400 hover:underline'
+                }`}
+              >
+                {tok}
+              </a>
+            );
+          }
+          return tok;
+        })}
+      </span>
+    );
+  });
+}
 
 export default function ScreenChat({ onBack }) {
-  const dispatch = useDispatch()
-
+  const dispatch = useDispatch();
   const {
+    chats,
     currentChat,
     messages,
-    profile,
+    hasMoreByChat,
+    pinnedByChat,
     typingUsers,
+    onlineUsers,
+    messagesLoading,
     loadMessages,
     sendMessage,
-    handleTyping,
     editMessage,
     deleteMessage,
-    isLoading,
-    forwardMessage,
-    chats,
-    isWebSocketConnected,
-    markMessageAsRead,
-    markChatAsRead,
+    forwardMessages,
+    toggleReaction,
+    togglePinMessage,
+    handleTyping,
     getCurrentUserId,
   } = useChat();
 
-  const messagesForCurrentChat = currentChat?.id 
-    ? (messages[String(currentChat.id)] || [])
-    : [];
-  
-  const [messageInput, setMessageInput] = useState('')
-  const [attachedFiles, setAttachedFiles] = useState([])
-  const [isSendingMedia, setIsSendingMedia] = useState(false)
-  const typingStopTimerRef = useRef(null)
-  const lastTypingSignalAtRef = useRef(0)
-  const [isSending, setIsSending] = useState(false)
-  const messagesEndRef = useRef(null)
-  const messagesContainerRef = useRef(null)
-  const inputRef = useRef(null)
-  
-  // Состояния для контекстного меню
-  const [selectedMessage, setSelectedMessage] = useState(null)
-  const [isEditing, setIsEditing] = useState(false)
-  const [editContent, setEditContent] = useState('')
-  const [replyToMessage, setReplyToMessage] = useState(null)
-  const [forwardMessages, setForwardMessages] = useState([])
-  const [copiedMessageId, setCopiedMessageId] = useState(null)
-  const [pinnedMessages, setPinnedMessages] = useState([])
-  const [selectedMessages, setSelectedMessages] = useState([])
-  const [showForwardModal, setShowForwardModal] = useState(false)
-  const [selectedChatsForForward, setSelectedChatsForForward] = useState([])
-  const [pdfPreview, setPdfPreview] = useState({ isOpen: false, url: '', title: '' })
-
-  // Участники чата
-  const [participants, setParticipants] = useState([])
-  const [participantsLoading, setParticipantsLoading] = useState(false)
-  const [participantsError, setParticipantsError] = useState('')
-  const [showParticipantsPanel, setShowParticipantsPanel] = useState(false)
-
-  // Канал: право писать только у участников проекта
-  const [canWriteInChannel, setCanWriteInChannel] = useState(true)
-  const [channelWriteCheckLoading, setChannelWriteCheckLoading] = useState(false)
-
-  // Поиск пользователей для добавления в чат
-  const [userSearchQuery, setUserSearchQuery] = useState('')
-  const [userSearchResults, setUserSearchResults] = useState([])
-  const [userSearchLoading, setUserSearchLoading] = useState(false)
-  const [userSearchError, setUserSearchError] = useState('')
-
-  // ПРОВЕРКА СВОЕГО СООБЩЕНИЯ
-  const isOwnMessage = useCallback((message) => {
-    const currentUserId = getCurrentUserId();
-    if (!currentUserId) return false;
-
-    return String(message.sender_id) === String(currentUserId) || 
-           String(message.user_id) === String(currentUserId);
-  }, [getCurrentUserId]);
-
-  // Определяем роль текущего пользователя в чате
   const currentUserId = getCurrentUserId();
+  const chatId = currentChat?.id ? String(currentChat.id) : null;
+  const chatMessages = useMemo(() => (chatId ? messages[chatId] || [] : []), [chatId, messages]);
+  const pinnedList = useMemo(() => (chatId ? pinnedByChat[chatId] || [] : []), [chatId, pinnedByChat]);
+  const hasMore = chatId ? Boolean(hasMoreByChat[chatId]) : false;
+  const activeTyping = chatId ? typingUsers[chatId] || [] : [];
 
-  const currentUserRole = useMemo(() => {
-    if (!currentUserId || !participants || participants.length === 0) return null
-    const me = participants.find(p => String(p.user_id) === String(currentUserId))
-    return me?.role || null
-  }, [participants, currentUserId])
+  // Composer state
+  const [text, setText] = useState('');
+  const [attachedFiles, setAttachedFiles] = useState([]);
+  const [isSending, setIsSending] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [editingMsg, setEditingMsg] = useState(null);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
 
-  const canManageParticipants = useMemo(() => {
-    if (!currentChat || currentChat.type === 'private') return false
-    if (!currentUserRole) return false
-    const role = String(currentUserRole).toLowerCase()
-    return role === 'owner' || role === 'admin'
-  }, [currentChat, currentUserRole])
+  // Voice recording state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recordTimerRef = useRef(null);
+  const recordSecondsRef = useRef(0);
 
-  // Проверка, прочитано ли сообщение
-  const isMessageRead = useCallback((message) => {
-    const currentUserId = getCurrentUserId();
-    if (!currentUserId) return false;
+  // Search inside chat
+  const [showSearch, setShowSearch] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [searchMatches, setSearchMatches] = useState([]);
+  const [searchIndex, setSearchIndex] = useState(0);
+  const [isSearchingMsgs, setIsSearchingMsgs] = useState(false);
 
-    const isOwn = isOwnMessage(message);
-    if (message?.is_read) return true;
+  // Pinned carousel index
+  const [pinnedIdx, setPinnedIdx] = useState(0);
 
-    let readBy = message?.read_by;
-    if (typeof readBy === 'string') {
-      try {
-        readBy = JSON.parse(readBy);
-      } catch {
-        readBy = null;
-      }
-    }
+  // Selection, forward, reactions, lightbox, info drawer
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [showForwardModal, setShowForwardModal] = useState(false);
+  const [forwardTargetIds, setForwardTargetIds] = useState([]);
+  const [forwardSearch, setForwardSearch] = useState('');
+  const [reactionPickerMsgId, setReactionPickerMsgId] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
+  const [highlightedMsgId, setHighlightedMsgId] = useState(null);
+  const [lightboxMedia, setLightboxMedia] = useState(null);
+  const [pdfModal, setPdfModal] = useState(null);
 
-    if (!readBy || typeof readBy !== 'object') return false;
+  // Info Drawer + Participants + Group edit
+  const [showInfoDrawer, setShowInfoDrawer] = useState(false);
+  const [infoTab, setInfoTab] = useState('members'); // 'members' | 'media' | 'files' | 'pinned'
+  const [participants, setParticipants] = useState([]);
+  const [participantsLoading, setParticipantsLoading] = useState(false);
+  const [addMemberQuery, setAddMemberQuery] = useState('');
+  const [addMemberResults, setAddMemberResults] = useState([]);
+  const [editingGroup, setEditingGroup] = useState(false);
+  const [groupNameDraft, setGroupNameDraft] = useState('');
+  const [groupDescDraft, setGroupDescDraft] = useState('');
 
-    if (isOwn) {
-      const otherReaders = Object.keys(readBy).filter(key => key !== String(currentUserId));
-      return otherReaders.length > 0;
-    }
+  // Channel write permissions
+  const [canWriteChannel, setCanWriteChannel] = useState(true);
 
-    return !!readBy[String(currentUserId)];
-  }, [getCurrentUserId, isOwnMessage]);
+  // Scroll management
+  const scrollContainerRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const textareaRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const prevChatIdRef = useRef(null);
+  const prevMsgCountRef = useRef(0);
+  const [showScrollDown, setShowScrollDown] = useState(false);
+  const [toastMsg, setToastMsg] = useState('');
 
-  // 🔥 ПРОКРУТКА К ПОСЛЕДНЕМУ СООБЩЕНИЮ
-  useEffect(() => {
-    if (messagesContainerRef.current && messagesForCurrentChat.length > 0) {
-      setTimeout(() => {
-        messagesContainerRef.current?.scrollTo({
-          top: messagesContainerRef.current.scrollHeight,
-          behavior: 'smooth'
-        });
-      }, 100);
-    }
-  }, [messagesForCurrentChat]);
-
-  // Сброс состояния при смене чата
-  useEffect(() => {
-    if (currentChat?.id) {
-      loadMessages(currentChat.id, 50, 0, currentChat.type);
-      setReplyToMessage(null);
-      setSelectedMessage(null);
-      setIsEditing(false);
-      setEditContent('');
-      setSelectedMessages([]);
-      setParticipants([]);
-      setParticipantsError('');
-      setUserSearchQuery('');
-      setUserSearchResults([]);
-      setCanWriteInChannel(true);
-
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 100);
-    }
-  }, [currentChat?.id, currentChat?.type, loadMessages]);
-
-  // Канал: проверка, является ли пользователь участником проекта (может писать)
-  useEffect(() => {
-    if (currentChat?.type !== 'channel' || !currentChat?.project_id) {
-      setCanWriteInChannel(true);
-      return;
-    }
-    const projectId = currentChat.project_id;
-    setChannelWriteCheckLoading(true);
-    projectsAPI
-      .getProject(projectId)
-      .then(() => setCanWriteInChannel(true))
-      .catch((err) => {
-        const status = err?.response?.status ?? err?.status;
-        setCanWriteInChannel(status === 403 || status === 404 ? false : true);
-      })
-      .finally(() => setChannelWriteCheckLoading(false));
-  }, [currentChat?.id, currentChat?.type, currentChat?.project_id]);
-
-  // Загрузка участников чата
-  const loadParticipants = useCallback(async () => {
-    if (!currentChat?.id || currentChat.type === 'private') return
-    try {
-      setParticipantsLoading(true)
-      setParticipantsError('')
-      const response = await chatAPI.getChatParticipants(currentChat.id)
-      const data = response.data
-      // backend возвращает ChatWithParticipantsDTO или просто список в зависимости от реализации
-      const list = Array.isArray(data) ? data : (data.participants || [])
-      setParticipants(list)
-    } catch (error) {
-      console.error('❌ Ошибка загрузки участников чата:', error)
-      setParticipantsError(error.message || 'Не удалось загрузить участников')
-    } finally {
-      setParticipantsLoading(false)
-    }
-  }, [currentChat?.id, currentChat?.type])
-
-  // Участники нужны для ролей (добавление / удаление) и счётчика — грузим сразу для групп и каналов
-  useEffect(() => {
-    if (currentChat?.id && currentChat.type !== 'private') {
-      loadParticipants()
-    }
-  }, [currentChat?.id, currentChat?.type, loadParticipants])
-
-  // 🔥 ФУНКЦИИ КОНТЕКСТНОГО МЕНЮ
-  const handleReply = useCallback((message) => {
-    setReplyToMessage(message);
-    inputRef.current?.focus();
+  const showToast = useCallback((msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg((prev) => (prev === msg ? '' : prev)), 2600);
   }, []);
 
-  const handleEdit = (message) => {
-    setSelectedMessage(message);
-    setIsEditing(true);
-    setEditContent(message.content);
-    inputRef.current?.focus();
-  };
-  
-  const saveEdit = async () => {
-    if (!selectedMessage || !editContent.trim()) return;
-    
-    try {
-      await editMessage(selectedMessage.id, editContent);
-      setIsEditing(false);
-      setSelectedMessage(null);
-      setEditContent('');
-    } catch (error) {
-      console.error('❌ Error editing message:', error);
-      alert('Не удалось изменить сообщение');
+  const isOwnMsg = useCallback(
+    (msg) => currentUserId != null && String(msg.user_id) === String(currentUserId),
+    [currentUserId]
+  );
+
+  // Load messages + reset local UI when switching chat
+  useEffect(() => {
+    if (!chatId) return;
+    loadMessages(chatId, 50, 0, currentChat?.type, false);
+    setReplyTo(null);
+    setEditingMsg(null);
+    setSelectedIds([]);
+    setShowSearch(false);
+    setSearchTerm('');
+    setSearchMatches([]);
+    setPinnedIdx(0);
+    setReactionPickerMsgId(null);
+    setShowEmojiPicker(false);
+    setEditingGroup(false);
+    setAttachedFiles([]);
+    setText('');
+    isNearBottomRef.current = true;
+    prevMsgCountRef.current = 0;
+
+    setTimeout(() => textareaRef.current?.focus(), 80);
+  }, [chatId, currentChat?.type, loadMessages]);
+
+  // Check channel write permission (admin/owner of project)
+  useEffect(() => {
+    if (currentChat?.type !== 'channel') {
+      setCanWriteChannel(true);
+      return;
     }
-  };
-  
-  const handlePin = (message) => {
-    setPinnedMessages(prev => {
-      const isAlreadyPinned = prev.some(m => m.id === message.id);
-      if (isAlreadyPinned) {
-        return prev.filter(m => m.id !== message.id);
-      } else {
-        return [...prev, message];
-      }
-    });
-  };
-  
-  const handleCopy = async (message) => {
-    try {
-      await navigator.clipboard.writeText(message.content);
-      setCopiedMessageId(message.id);
-      setTimeout(() => setCopiedMessageId(null), 2000);
-    } catch (error) {
-      console.error('❌ Ошибка копирования:', error);
-      alert('Не удалось скопировать текст');
+    if (String(currentChat.created_by) === String(currentUserId)) {
+      setCanWriteChannel(true);
+      return;
     }
-  };
-  
-  const handleForward = (message) => {
-    setForwardMessages([message]);
-    setShowForwardModal(true);
-  };
-  
-  const handleDelete = async (message) => {
-    if (!window.confirm('Вы уверены, что хотите удалить это сообщение?')) return;
-    
-    try {
-      await deleteMessage(message.id);
-    } catch (error) {
-      console.error('❌ Error deleting message:', error);
-      alert('Не удалось удалить сообщение');
+    if (!currentChat.project_id) {
+      setCanWriteChannel(false);
+      return;
     }
-  };
-
-  const handleToggleLike = async (message) => {
-    if (!currentChat?.id || !message?.id) return
-    const isLikedNow = !!message.is_liked_by_user
-    const nextLikeState = !isLikedNow
-    dispatch(updateMessageLikeState({
-      chatId: currentChat.id,
-      messageId: message.id,
-      isLiked: nextLikeState,
-    }))
-    try {
-      if (currentChat.type === 'channel') {
-        if (nextLikeState) {
-          await channelAPI.likeMessage(currentChat.id, message.id)
-        } else {
-          await channelAPI.unlikeMessage(currentChat.id, message.id)
-        }
-      } else {
-        if (nextLikeState) {
-          await chatAPI.likeMessage(currentChat.id, message.id)
-        } else {
-          await chatAPI.unlikeMessage(currentChat.id, message.id)
-        }
-      }
-    } catch (error) {
-      dispatch(updateMessageLikeState({
-        chatId: currentChat.id,
-        messageId: message.id,
-        isLiked: isLikedNow,
-      }))
-      console.error('❌ Ошибка лайка сообщения:', error)
-      alert('Не удалось поставить лайк')
-    }
-  }
-
-  const handleSelect = (message) => {
-    setSelectedMessages(prev => {
-      const isSelected = prev.some(m => m.id === message.id);
-      if (isSelected) {
-        return prev.filter(m => m.id !== message.id);
-      } else {
-        return [...prev, message];
-      }
-    });
-  };
-
-  // Добавление пользователя в чат
-  const handleAddUserToChat = async (user) => {
-    if (!currentChat?.id || !user?.user_id) return
-
-    try {
-      await chatAPI.addUsersToChat(currentChat.id, [user.user_id])
-      // Обновляем участников и фильтруем результаты
-      await loadParticipants()
-      setUserSearchResults(prev => prev.filter(u => u.user_id !== user.user_id))
-    } catch (error) {
-      console.error('❌ Ошибка добавления пользователя в чат:', error)
-      const d = error?.data?.detail
-      const message =
-        (typeof d === 'object' && d !== null && d.message) ||
-        (typeof d === 'string' ? d : null) ||
-        error.message
-      alert(message || 'Не удалось добавить пользователя в чат')
-    }
-  }
-
-  // Удаление участника из чата
-  const handleRemoveUserFromChat = async (participant) => {
-    if (!currentChat?.id || !participant?.user_id) return
-
-    if (!window.confirm(`Удалить пользователя ${participant.username || participant.user_id} из чата?`)) {
-      return
-    }
-
-    try {
-      await chatAPI.removeUserFromChat(currentChat.id, participant.user_id)
-      await loadParticipants()
-    } catch (error) {
-      console.error('❌ Ошибка удаления пользователя из чата:', error)
-      const message = error?.data?.detail?.message || error?.data?.detail || error.message
-      alert(message || 'Не удалось удалить пользователя из чата')
-    }
-  }
-
-  // Поиск пользователей для добавления в чат
-  const handleSearchUsers = async (e) => {
-    e.preventDefault()
-    if (!userSearchQuery.trim() || !currentChat?.id) return
-
-    try {
-      setUserSearchLoading(true)
-      setUserSearchError('')
-      const response = await searchAPI.searchUsers(userSearchQuery.trim(), 1, 10)
-      const data = response.data
-      const results = data.profiles || []
-
-      // Фильтруем уже добавленных участников и текущего пользователя
-      const participantIds = new Set(participants.map((p) => Number(p.user_id)))
-      const filtered = results.filter((user) => {
-        if (!user?.user_id) return false
-        if (participantIds.has(Number(user.user_id))) return false
-        if (currentUserId && String(user.user_id) === String(currentUserId)) return false
-        return true
+    projectsAPI
+      .getProjectParticipants(currentChat.project_id)
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : [];
+        const me = list.find((p) => String(p.user_id) === String(currentUserId));
+        setCanWriteChannel(Boolean(me && ['owner', 'admin'].includes(String(me.status).toLowerCase())));
       })
+      .catch(() => setCanWriteChannel(false));
+  }, [currentChat?.id, currentChat?.type, currentChat?.project_id, currentChat?.created_by, currentUserId]);
 
-      setUserSearchResults(filtered)
-
-      if (filtered.length === 0) {
-        setUserSearchError('Подходящие пользователи не найдены')
+  // Load participants when opening Info drawer or switching group chat
+  const loadParticipants = useCallback(async () => {
+    if (!chatId || currentChat?.type === 'private') return;
+    setParticipantsLoading(true);
+    try {
+      if (currentChat?.type === 'channel') {
+        const res = await channelAPI.getChannel(chatId);
+        setParticipants(res.data?.subscribers || []);
+      } else {
+        const res = await chatAPI.getChatParticipants(chatId);
+        const list = Array.isArray(res.data) ? res.data : res.data?.participants || [];
+        setParticipants(list);
       }
-    } catch (error) {
-      console.error('❌ Ошибка поиска пользователей для добавления в чат:', error)
-      setUserSearchError('Ошибка при поиске пользователей')
-      setUserSearchResults([])
+    } catch {
+      setParticipants([]);
     } finally {
-      setUserSearchLoading(false)
+      setParticipantsLoading(false);
     }
-  }
+  }, [chatId, currentChat?.type]);
 
-  // 🔥 ОЧИСТКА ИСТОРИИ ЧАТА
-  const handleClearChatHistory = async () => {
-    if (!currentChat?.id) return;
-    
-    const confirmMessage = `Вы уверены, что хотите удалить всю историю чата "${currentChat.name || 'Без названия'}"?`;
-    
-    if (!window.confirm(confirmMessage)) return;
-    
-    try {
-      await chatAPI.clearChatHistory(currentChat.id);
-      dispatch(clearChatMessages(currentChat.id));
-      await loadMessages(currentChat.id);
-      alert('История чата успешно удалена');
-    } catch (error) {
-      console.error('❌ Ошибка при удалении истории чата:', error);
-      alert('Не удалось удалить историю чата');
+  useEffect(() => {
+    if (showInfoDrawer && currentChat?.type !== 'private') {
+      loadParticipants();
     }
-  };
+  }, [showInfoDrawer, currentChat?.type, loadParticipants]);
 
-  // 🔥 ОБРАБОТКА ВЫБОРА ФАЙЛОВ
-  const handleFileChange = (e) => {
-    const files = Array.from(e.target.files || [])
-    setAttachedFiles(files)
-  }
-
-  // 🔥 ОТПРАВКА СООБЩЕНИЯ (текст + медиа)
-  const handleSubmit = async (e) => {
-    e.preventDefault()
-
-    if (!currentChat?.id) return
-
-    const hasText = !!messageInput.trim()
-    const hasFiles = attachedFiles.length > 0
-
-    if (!hasText && !hasFiles) return
-
-    try {
-      // Сначала текстовое сообщение (REST)
-      if (hasText) {
-        setIsSending(true)
-        await sendMessage(currentChat.id, messageInput.trim(), replyToMessage?.id, currentChat.type)
-      }
-
-      // Затем медиа (если есть файлы)
-      if (hasFiles) {
-        setIsSendingMedia(true)
-        const formData = new FormData()
-        attachedFiles.forEach((file) => formData.append('files', file))
-        const caption = hasText ? null : messageInput.trim()
-        let mediaResponse = null
-        if (currentChat.type === 'channel') {
-          mediaResponse = await channelAPI.sendMediaMessage(currentChat.id, formData, { caption })
-        } else {
-          mediaResponse = await chatAPI.sendMediaMessage(currentChat.id, formData, {
-            caption,
-            reply_to_message_id: replyToMessage?.id || null,
-          })
-        }
-
-        const sentMediaMessage = mediaResponse?.data
-        if (sentMediaMessage?.id) {
-          const chatKey = String(currentChat.id)
-          const prev = messages[chatKey] || []
-          const exists = prev.some((m) => String(m.id) === String(sentMediaMessage.id))
-          if (!exists) {
-            dispatch(setMessagesForChat({ chatId: currentChat.id, messages: [...prev, sentMediaMessage] }))
-          }
-        }
-      }
-
-      setMessageInput('')
-      setReplyToMessage(null)
-      setAttachedFiles([])
-
-      setTimeout(() => {
-        inputRef.current?.focus()
-      }, 100)
-    } catch (error) {
-      console.error('❌ Error sending message/media:', error)
-      alert('Не удалось отправить сообщение')
-    } finally {
-      setIsSending(false)
-      setIsSendingMedia(false)
+  // Search users to add to group
+  useEffect(() => {
+    const q = addMemberQuery.trim();
+    if (!q || !showInfoDrawer) {
+      setAddMemberResults([]);
+      return;
     }
-  };
-
-  // 🔥 ФОРМАТИРОВАНИЕ ВРЕМЕНИ И ДАТЫ
-  const formatMessageTime = (timestamp) => {
-    if (!timestamp) return '';
-    try {
-      const date = new Date(timestamp);
-      return date.toLocaleTimeString('ru-RU', {
-        hour: '2-digit',
-        minute: '2-digit'
-      });
-    } catch {
-      return '';
-    }
-  };
-
-  const formatMessageDate = (timestamp) => {
-    if (!timestamp) return '';
-    try {
-      const date = new Date(timestamp);
-      const now = new Date();
-      const yesterday = new Date(now);
-      yesterday.setDate(yesterday.getDate() - 1);
-      
-      if (date.toDateString() === now.toDateString()) return 'Сегодня';
-      if (date.toDateString() === yesterday.toDateString()) return 'Вчера';
-      
-      return date.toLocaleDateString('ru-RU', {
-        day: '2-digit',
-        month: '2-digit',
-        year: 'numeric'
-      });
-    } catch {
-      return '';
-    }
-  };
-
-  const formatFileSize = (size) => {
-    const bytes = Number(size)
-    if (!Number.isFinite(bytes) || bytes <= 0) return null
-    const units = ['B', 'KB', 'MB', 'GB']
-    let value = bytes
-    let unitIndex = 0
-    while (value >= 1024 && unitIndex < units.length - 1) {
-      value /= 1024
-      unitIndex += 1
-    }
-    return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`
-  }
-
-  const getMediaUrl = (media) => normalizeAssetUrl(media?.url || media?.file_url || media?.path || null)
-
-  const getMediaFilename = (media, url) => {
-    if (media?.filename) return media.filename
-    if (!url) return 'file'
-    try {
-      const pathname = new URL(url).pathname
-      const rawName = pathname.split('/').pop() || 'file'
-      return decodeURIComponent(rawName)
-    } catch {
-      return 'file'
-    }
-  }
-
-  const getMediaKind = (media, url) => {
-    const type = String(media?.type || media?.content_type || '').toLowerCase()
-    const filename = String(media?.filename || '').toLowerCase()
-    const target = `${url || ''} ${filename}`.toLowerCase()
-    const isImage = type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg|heic|avif)(\?|$)/i.test(target)
-    if (isImage) return 'image'
-    const isVideo = type.startsWith('video/') || /\.(mp4|webm|ogg|mov|m4v|avi|mkv)(\?|$)/i.test(target)
-    if (isVideo) return 'video'
-    return 'file'
-  }
-
-  const getFileCategory = (media, url) => {
-    const type = String(media?.type || media?.content_type || '').toLowerCase()
-    const filename = String(media?.filename || '').toLowerCase()
-    const target = `${url || ''} ${filename}`.toLowerCase()
-
-    if (type.includes('pdf') || /\.pdf(\?|$)/i.test(target)) {
-      return { kind: 'pdf', label: 'PDF', icon: FiFileText }
-    }
-    if (
-      type.includes('msword') ||
-      type.includes('officedocument.wordprocessingml') ||
-      /\.(doc|docx)(\?|$)/i.test(target)
-    ) {
-      return { kind: 'word', label: 'Word', icon: FiFileText }
-    }
-    if (
-      type.includes('zip') ||
-      type.includes('rar') ||
-      type.includes('7z') ||
-      type.includes('tar') ||
-      /\.(zip|rar|7z|tar|gz|bz2|xz)(\?|$)/i.test(target)
-    ) {
-      return { kind: 'archive', label: 'Архив', icon: FiArchive }
-    }
-    if (type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac)(\?|$)/i.test(target)) {
-      return { kind: 'audio', label: 'Аудио', icon: FiMusic }
-    }
-    if (
-      type.includes('json') ||
-      type.includes('javascript') ||
-      type.includes('xml') ||
-      type.includes('yaml') ||
-      /\.(json|js|ts|xml|yml|yaml|md|txt|csv)(\?|$)/i.test(target)
-    ) {
-      return { kind: 'code', label: 'Документ', icon: FiCode }
-    }
-    if (type.startsWith('application/')) {
-      return { kind: 'app', label: 'Файл', icon: FiFileMinus }
-    }
-    return { kind: 'file', label: 'Файл', icon: FiFile }
-  }
-
-  // 🔥 ГРУППИРОВКА СООБЩЕНИЙ ПО ДАТАМ
-  const groupMessagesByDate = useMemo(() => {
-    if (!messagesForCurrentChat?.length) return [];
-    
-    const sortedMessages = [...messagesForCurrentChat].sort((a, b) => {
-      return new Date(a.created_at || a.timestamp) - new Date(b.created_at || b.timestamp);
-    });
-    
-    const groups = [];
-    let currentDate = null;
-    
-    sortedMessages.forEach((message, index) => {
-      const messageDate = formatMessageDate(message.timestamp || message.created_at);
-      
-      if (messageDate !== currentDate) {
-        groups.push({
-          type: 'date',
-          date: messageDate,
-          key: `date-${messageDate}-${index}`
-        });
-        currentDate = messageDate;
-      }
-      
-      groups.push({
-        type: 'message',
-        data: message,
-        key: `${message.id}-${message.created_at}-${index}`
-      });
-    });
-    
-    return groups;
-  }, [messagesForCurrentChat]);
-
-  // 🔥 КОМПОНЕНТ ОТВЕТА НА СООБЩЕНИЕ
-  const ReplyPreview = () => {
-    if (!replyToMessage) return null;
-    
-    const scrollToMessage = () => {
-      const messageElement = document.querySelector(`[data-message-id="${replyToMessage.id}"]`);
-      if (messageElement) {
-        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    };
-    
-    return (
-      <div className="mb-3 p-3 bg-gray-800/50 rounded-lg border-l-3 border-purple-500">
-        <div className="flex justify-between items-start">
-          <div 
-            className="flex-1 cursor-pointer"
-            onClick={scrollToMessage}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <FaReply className="w-3 h-3 text-purple-300" />
-              <div className="text-sm text-purple-300">
-                Ответ на сообщение
-              </div>
-            </div>
-            <div className="text-gray-300 text-sm line-clamp-1">
-              {replyToMessage.content}
-            </div>
-          </div>
-          <button
-            onClick={() => setReplyToMessage(null)}
-            className="ml-2 p-1.5 rounded hover:bg-gray-700 text-gray-400"
-          >
-            <GoX className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  // 🔥 КОМПОНЕНТ РЕДАКТИРОВАНИЯ СООБЩЕНИЯ
-  const EditMessageForm = () => {
-    if (!isEditing || !selectedMessage) return null;
-    
-    return (
-      <div className="mb-2 p-3 bg-gray-800/50 rounded-lg border-l-3 border-blue-500">
-        <div className="flex justify-between items-start mb-2">
-          <div className="text-sm text-blue-300">
-            Редактирование сообщения
-          </div>
-          <button
-            onClick={() => {
-              setIsEditing(false);
-              setSelectedMessage(null);
-              setEditContent('');
-            }}
-            className="text-gray-400 hover:text-white p-1"
-          >
-            <GoX className="w-4 h-4" />
-          </button>
-        </div>
-        <textarea
-          value={editContent}
-          onChange={(e) => setEditContent(e.target.value)}
-          className="w-full bg-gray-900 border border-gray-700 rounded p-2 text-white text-sm mb-2"
-          rows="2"
-          autoFocus
-        />
-        <div className="flex gap-2">
-          <button
-            onClick={() => {
-              setIsEditing(false);
-              setSelectedMessage(null);
-              setEditContent('');
-            }}
-            className="px-3 py-1 bg-gray-700 rounded text-gray-300 hover:bg-gray-600 text-sm"
-          >
-            Отмена
-          </button>
-          <button
-            onClick={saveEdit}
-            disabled={!editContent.trim()}
-            className="px-3 py-1 bg-blue-600 rounded text-white hover:bg-blue-700 disabled:opacity-50 text-sm"
-          >
-            Сохранить
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  // 🔥 КОМПОНЕНТ ИНДИКАТОРА ПЕЧАТИ
-  const TypingIndicatorComponent = ({ chatId }) => {
-    const typingUsersArray = typingUsers[chatId] || [];
-    if (typingUsersArray.length === 0) return null;
-    
-    return (
-      <div className="flex items-center gap-2">
-        <div className="flex space-x-1">
-          <div className="w-1 h-1 bg-[#e53bff] rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
-          <div className="w-1 h-1 bg-[#e53bff] rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
-          <div className="w-1 h-1 bg-[#e53bff] rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
-        </div>
-        <span className="text-sm text-gray-400">
-          Печатает...
-        </span>
-      </div>
-    );
-  };
-
-  // 🔥 КОМПОНЕНТ КОНТЕКСТНОГО МЕНЮ
-  const MessageContextMenu = ({ message, children }) => {
-    const isOwn = isOwnMessage(message);
-    const isPinned = pinnedMessages.some(m => m.id === message.id);
-    const isSelected = selectedMessages.some(m => m.id === message.id);
-    const isCopied = copiedMessageId === message.id;
-
-    return (
-      <ContextMenu.Root>
-        <ContextMenu.Trigger asChild>
-          {children}
-        </ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenu.Content className="bg-gray-900 border border-gray-700 rounded-lg p-2 min-w-[180px] z-50">
-            <ContextMenu.Item 
-              className="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800 cursor-pointer text-sm text-gray-300"
-              onSelect={() => handleReply(message)}
-            >
-              <FaReply className="w-4 h-4" />
-              <span>Ответить</span>
-            </ContextMenu.Item>
-            
-            {isOwn && (
-              <ContextMenu.Item 
-                className="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800 cursor-pointer text-sm text-gray-300"
-                onSelect={() => handleEdit(message)}
-              >
-                <FaPen className="w-4 h-4" />
-                <span>Изменить</span>
-              </ContextMenu.Item>
-            )}
-            
-            <ContextMenu.Item 
-              className="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800 cursor-pointer text-sm text-gray-300"
-              onSelect={() => handleCopy(message)}
-            >
-              {isCopied ? (
-                <>
-                  <FiCheck className="w-4 h-4 text-green-500" />
-                  <span className="text-green-500">Скопировано</span>
-                </>
-              ) : (
-                <>
-                  <FaCopy className="w-4 h-4" />
-                  <span>Копировать</span>
-                </>
-              )}
-            </ContextMenu.Item>
-            
-            <ContextMenu.Item 
-              className="flex items-center gap-2 px-3 py-2 rounded hover:bg-gray-800 cursor-pointer text-sm text-gray-300"
-              onSelect={() => handleForward(message)}
-            >
-              <FaReplyAll className="w-4 h-4" />
-              <span>Переслать</span>
-            </ContextMenu.Item>
-            
-            {isOwn && (
-              <ContextMenu.Item 
-                className="flex items-center gap-2 px-3 py-2 rounded hover:bg-red-900/20 cursor-pointer text-sm text-red-400"
-                onSelect={() => handleDelete(message)}
-              >
-                <FaRegTrashAlt className="w-4 h-4" />
-                <span>Удалить</span>
-              </ContextMenu.Item>
-            )}
-          </ContextMenu.Content>
-        </ContextMenu.Portal>
-      </ContextMenu.Root>
-    );
-  };
-
-  // 🔥 КОМПОНЕНТ МОДАЛКИ ПЕРЕСЫЛКИ
-  const ForwardModal = () => {
-    if (!showForwardModal) return null;
-    
-    const handleForwardToChats = async () => {
-      if (!selectedChatsForForward.length || !forwardMessages.length) {
-        alert('Выберите чаты для пересылки');
-        return;
-      }
-      
+    const t = setTimeout(async () => {
       try {
-        for (const targetChatId of selectedChatsForForward) {
-          for (const message of forwardMessages) {
-            await forwardMessage(targetChatId, message.content, message.id);
-          }
+        const res = await searchAPI.searchUsers(q, 1, 10);
+        const profiles = res.data?.profiles || [];
+        const existing = new Set(participants.map((p) => String(p.user_id)));
+        setAddMemberResults(profiles.filter((u) => !existing.has(String(u.user_id))));
+      } catch {
+        setAddMemberResults([]);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [addMemberQuery, showInfoDrawer, participants]);
+
+  // Smart auto-scroll (only when chat changes or user is near bottom when NEW message arrives)
+  const scrollToBottom = useCallback((smooth = true) => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+  }, []);
+
+  useEffect(() => {
+    if (!chatId) return;
+    const switchedChat = prevChatIdRef.current !== chatId;
+    const grew = chatMessages.length > prevMsgCountRef.current;
+    const lastMsg = chatMessages[chatMessages.length - 1];
+    const lastIsOwn = lastMsg && isOwnMsg(lastMsg);
+
+    if (switchedChat && chatMessages.length > 0) {
+      prevChatIdRef.current = chatId;
+      prevMsgCountRef.current = chatMessages.length;
+      requestAnimationFrame(() => scrollToBottom(false));
+      return;
+    }
+
+    if (grew && (isNearBottomRef.current || lastIsOwn)) {
+      requestAnimationFrame(() => scrollToBottom(true));
+    }
+    prevChatIdRef.current = chatId;
+    prevMsgCountRef.current = chatMessages.length;
+  }, [chatId, chatMessages.length, isOwnMsg, scrollToBottom]);
+
+  const handleScroll = () => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    isNearBottomRef.current = distFromBottom < 140;
+    setShowScrollDown(distFromBottom > 320);
+  };
+
+  // Load older messages with preserved scroll offset
+  const handleLoadOlder = async () => {
+    if (!chatId || !hasMore || messagesLoading) return;
+    const el = scrollContainerRef.current;
+    const prevHeight = el?.scrollHeight || 0;
+    await loadMessages(chatId, 50, chatMessages.length, currentChat?.type, true);
+    requestAnimationFrame(() => {
+      if (el) {
+        el.scrollTop = el.scrollHeight - prevHeight;
+      }
+    });
+  };
+
+  // Jump & flash a message by ID
+  const scrollToMessage = useCallback((messageId) => {
+    const node = document.querySelector(`[data-msg-id="${messageId}"]`);
+    if (node) {
+      node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setHighlightedMsgId(String(messageId));
+      setTimeout(() => setHighlightedMsgId((prev) => (prev === String(messageId) ? null : prev)), 1800);
+    } else {
+      showToast('Сообщение выше в истории — подгрузите ранние сообщения');
+    }
+  }, [showToast]);
+
+  // Search messages inside current chat
+  const handleSearchMessages = async (e) => {
+    e?.preventDefault();
+    const q = searchTerm.trim();
+    if (!q || !chatId) {
+      setSearchMatches([]);
+      return;
+    }
+    setIsSearchingMsgs(true);
+    try {
+      const res = await chatAPI.searchMessages(chatId, q, 50);
+      const list = Array.isArray(res.data) ? res.data : [];
+      setSearchMatches(list);
+      setSearchIndex(0);
+      if (list[0]?.id) {
+        scrollToMessage(list[0].id);
+      }
+    } catch {
+      // fallback client-side search in loaded messages
+      const local = chatMessages.filter((m) => (m.content || '').toLowerCase().includes(q.toLowerCase()));
+      setSearchMatches(local);
+      setSearchIndex(0);
+      if (local[0]?.id) scrollToMessage(local[0].id);
+    } finally {
+      setIsSearchingMsgs(false);
+    }
+  };
+
+  const navigateSearchMatch = (delta) => {
+    if (!searchMatches.length) return;
+    const next = (searchIndex + delta + searchMatches.length) % searchMatches.length;
+    setSearchIndex(next);
+    scrollToMessage(searchMatches[next].id);
+  };
+
+  // Check read status cleanly
+  const getReadInfo = useCallback(
+    (msg) => {
+      const rb = msg?.read_by;
+      if (!rb || typeof rb !== 'object') return { isRead: false, readers: [] };
+      const readers = Object.entries(rb)
+        .filter(([uid]) => String(uid) !== String(msg.user_id))
+        .map(([uid, info]) => ({
+          uid,
+          username: typeof info === 'object' ? info?.username : null,
+          read_at: typeof info === 'object' ? info?.read_at : null,
+        }));
+      return { isRead: readers.length > 0, readers };
+    },
+    []
+  );
+
+  // Send message (text, media+caption, or save edit)
+  const handleSubmit = async (e) => {
+    e?.preventDefault();
+    if (!chatId || isSending) return;
+    const trimmed = text.trim();
+
+    // Editing mode
+    if (editingMsg) {
+      if (!trimmed) return;
+      setIsSending(true);
+      try {
+        await editMessage(editingMsg.id, trimmed);
+        setEditingMsg(null);
+        setText('');
+        showToast('Сообщение изменено');
+      } catch {
+        showToast('Не удалось отредактировать сообщение');
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
+
+    const hasFiles = attachedFiles.length > 0;
+    if (!trimmed && !hasFiles) return;
+
+    setIsSending(true);
+    handleTyping(false);
+
+    try {
+      if (hasFiles) {
+        const formData = new FormData();
+        attachedFiles.forEach((item) => formData.append('files', item.file));
+        const resp =
+          currentChat.type === 'channel'
+            ? await channelAPI.sendMediaMessage(chatId, formData, { caption: trimmed || null })
+            : await chatAPI.sendMediaMessage(chatId, formData, {
+                caption: trimmed || null,
+                reply_to_message_id: replyTo?.id || null,
+              });
+        if (resp?.data) {
+          dispatch(
+            messageReceived({
+              message: { ...resp.data, chat_id: chatId },
+              currentUserId,
+            })
+          );
         }
-        
-        alert('Сообщения успешно пересланы!');
-        setShowForwardModal(false);
-        setForwardMessages([]);
-        setSelectedChatsForForward([]);
-        
-      } catch (error) {
-        console.error('❌ Ошибка при пересылке:', error);
-        alert('Ошибка при пересылке сообщений');
+        attachedFiles.forEach((f) => f.previewUrl && URL.revokeObjectURL(f.previewUrl));
+        setAttachedFiles([]);
+        setText('');
+        setReplyTo(null);
+      } else {
+        await sendMessage(trimmed, replyTo?.id || null);
+        setText('');
+        setReplyTo(null);
+      }
+      setShowEmojiPicker(false);
+      if (textareaRef.current) textareaRef.current.style.height = 'auto';
+    } catch (err) {
+      showToast(err?.message || 'Ошибка отправки сообщения');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  // File attach helpers
+  const addFiles = (fileList) => {
+    const incoming = Array.from(fileList || []).map((file) => ({
+      id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      file,
+      previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
+    }));
+    if (incoming.length) {
+      setAttachedFiles((prev) => [...prev, ...incoming].slice(0, 10));
+    }
+  };
+
+  const removeAttachedFile = (id) => {
+    setAttachedFiles((prev) => {
+      const target = prev.find((f) => f.id === id);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((f) => f.id !== id);
+    });
+  };
+
+  // Voice recording (MediaRecorder)
+  const startVoiceRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast('Браузер не поддерживает запись аудио');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : 'audio/ogg';
+      const recorder = new MediaRecorder(stream, { mimeType });
+      audioChunksRef.current = [];
+      recordSecondsRef.current = 0;
+      setRecordingSeconds(0);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+
+      recorder.start();
+      mediaRecorderRef.current = { recorder, stream, mimeType };
+      setIsRecording(true);
+      recordTimerRef.current = setInterval(() => {
+        recordSecondsRef.current += 1;
+        setRecordingSeconds(recordSecondsRef.current);
+      }, 1000);
+    } catch {
+      showToast('Нет доступа к микрофону');
+    }
+  };
+
+  const stopVoiceRecording = (shouldSend) => {
+    if (recordTimerRef.current) {
+      clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const recObj = mediaRecorderRef.current;
+    mediaRecorderRef.current = null;
+    setIsRecording(false);
+
+    if (!recObj) return;
+    const { recorder, stream, mimeType } = recObj;
+    const duration = Math.max(1, recordSecondsRef.current);
+
+    recorder.onstop = async () => {
+      stream.getTracks().forEach((t) => t.stop());
+      if (!shouldSend || audioChunksRef.current.length === 0 || !chatId) return;
+
+      const blob = new Blob(audioChunksRef.current, { type: mimeType });
+      const ext = mimeType.includes('ogg') ? 'ogg' : 'webm';
+      const voiceFile = new File([blob], `voice_${Date.now()}.${ext}`, { type: mimeType });
+      const formData = new FormData();
+      formData.append('file', voiceFile);
+
+      setIsSending(true);
+      try {
+        const resp = await chatAPI.sendVoiceMessage(chatId, formData, {
+          duration,
+          reply_to_message_id: replyTo?.id || null,
+        });
+        if (resp?.data) {
+          dispatch(messageReceived({ message: { ...resp.data, chat_id: chatId }, currentUserId }));
+        }
+        setReplyTo(null);
+      } catch {
+        showToast('Не удалось отправить голосовое сообщение');
+      } finally {
+        setIsSending(false);
       }
     };
-    
-    return (
-      <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-        <div className="bg-gray-900 rounded-lg border border-gray-800 w-full max-w-md p-4">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-bold text-white">
-              Переслать сообщения
-            </h3>
-            <button
-              onClick={() => {
-                setShowForwardModal(false);
-                setForwardMessages([]);
-                setSelectedChatsForForward([]);
-              }}
-              className="p-2 rounded hover:bg-gray-800 text-gray-400"
-            >
-              <GoX className="w-5 h-5" />
-            </button>
-          </div>
-          
-          <div className="mb-4">
-            <p className="text-gray-300 mb-2">
-              Пересылается {forwardMessages.length} сообщение(й)
-            </p>
-          </div>
-          
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Выберите чаты для пересылки
-            </label>
-            <div className="space-y-2 max-h-32 overflow-y-auto">
-              {chats
-                .filter(chat => chat.id !== currentChat?.id)
-                .map(chat => (
-                <label key={chat.id} className="flex items-center gap-2 p-2 hover:bg-gray-800 rounded cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={selectedChatsForForward.includes(chat.id)}
-                    onChange={(e) => {
-                      if (e.target.checked) {
-                        setSelectedChatsForForward(prev => [...prev, chat.id]);
-                      } else {
-                        setSelectedChatsForForward(prev => prev.filter(id => id !== chat.id));
-                      }
-                    }}
-                    className="rounded border-gray-700 bg-gray-800 text-purple-600"
-                  />
-                  <span className="text-gray-300 text-sm">{chat.name}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-          
-          <div className="flex gap-2">
-            <button
-              onClick={() => {
-                setShowForwardModal(false);
-                setForwardMessages([]);
-                setSelectedChatsForForward([]);
-              }}
-              className="flex-1 px-4 py-2 bg-gray-800 border border-gray-700 rounded text-gray-300 hover:bg-gray-700 text-sm"
-            >
-              Отмена
-            </button>
-            <button
-              onClick={handleForwardToChats}
-              disabled={!selectedChatsForForward.length}
-              className="flex-1 px-4 py-2 bg-purple-600 text-white rounded hover:bg-purple-700 disabled:opacity-50 text-sm"
-            >
-              Переслать
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+
+    if (recorder.state !== 'inactive') recorder.stop();
   };
 
-  // 🔥 ИНФОРМАЦИЯ О ВЫБРАННЫХ СООБЩЕНИЯХ
-  const SelectedMessagesInfo = () => {
-    if (selectedMessages.length === 0) return null;
-    
-    return (
-      <div className="fixed bottom-20 left-1/2 transform -translate-x-1/2 bg-gray-900 border border-gray-700 rounded-lg p-3 shadow-lg z-40">
-        <div className="flex items-center gap-3">
-          <div className="text-white text-sm">
-            Выбрано: {selectedMessages.length}
-          </div>
-          <button
-            onClick={() => {
-              setForwardMessages(selectedMessages);
-              setShowForwardModal(true);
-            }}
-            className="px-3 py-1 bg-gray-800 rounded text-gray-300 hover:bg-gray-700 text-xs"
-          >
-            Переслать
-          </button>
-          <button
-            onClick={() => setSelectedMessages([])}
-            className="px-3 py-1 bg-gray-800 rounded text-gray-300 hover:bg-gray-700 text-xs"
-          >
-            Отменить
-          </button>
-        </div>
-      </div>
-    );
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (mediaRecorderRef.current) {
+        mediaRecorderRef.current.stream?.getTracks().forEach((t) => t.stop());
+      }
+    };
+  }, []);
+
+  // Message actions
+  const handleCopy = (msg) => {
+    if (!msg.content) return;
+    navigator.clipboard?.writeText(msg.content);
+    setCopiedId(msg.id);
+    showToast('Скопировано');
+    setTimeout(() => setCopiedId(null), 1500);
   };
 
-  // 🔥 ЗАГРУЗЧИК
-  if (isLoading) {
-    return (
-      <div className="bg-gray-900 rounded-lg border border-gray-800 p-4 h-full flex flex-col">
-        <div className="flex items-center gap-4 p-4 border-b border-gray-800">
-          <div className="animate-pulse bg-gray-700 rounded-full w-10 h-10"></div>
-          <div className="flex-1">
-            <div className="animate-pulse bg-gray-700 rounded h-4 w-32 mb-2"></div>
-            <div className="animate-pulse bg-gray-800 rounded h-3 w-24"></div>
-          </div>
-        </div>
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-600 mx-auto mb-3"></div>
-            <p className="text-gray-400 text-sm">Загрузка сообщений...</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const handleStartEdit = (msg) => {
+    setEditingMsg(msg);
+    setReplyTo(null);
+    setText(msg.content || '');
+    setTimeout(() => textareaRef.current?.focus(), 40);
+  };
 
-  // 🔥 ПУСТОЙ ЧАТ
+  const handleDeleteSingle = async (msg) => {
+    if (!window.confirm('Удалить сообщение?')) return;
+    try {
+      await deleteMessage(msg.id);
+      showToast('Сообщение удалено');
+    } catch {
+      showToast('Не удалось удалить сообщение');
+    }
+  };
+
+  const handleBatchDelete = async () => {
+    if (!selectedIds.length) return;
+    if (!window.confirm(`Удалить выбранные сообщения (${selectedIds.length})?`)) return;
+    for (const id of selectedIds) {
+      try {
+        await deleteMessage(id);
+      } catch {
+        // skip if not permitted
+      }
+    }
+    setSelectedIds([]);
+  };
+
+  const handleConfirmForward = async () => {
+    if (!forwardTargetIds.length || !selectedIds.length) return;
+    try {
+      await forwardMessages(selectedIds, forwardTargetIds);
+      showToast(`Переслано в ${forwardTargetIds.length} чат(а)`);
+      setShowForwardModal(false);
+      setForwardTargetIds([]);
+      setSelectedIds([]);
+    } catch {
+      showToast('Ошибка пересылки сообщений');
+    }
+  };
+
+  // Group management actions
+  const myParticipantRole = useMemo(() => {
+    const me = participants.find((p) => String(p.user_id) === String(currentUserId));
+    return me?.role || (String(currentChat?.created_by) === String(currentUserId) ? 'owner' : 'member');
+  }, [participants, currentUserId, currentChat?.created_by]);
+
+  const canManageGroup = currentChat?.type === 'group' && ['owner', 'admin'].includes(String(myParticipantRole).toLowerCase());
+
+  const handleSaveGroupEdit = async () => {
+    if (!groupNameDraft.trim() || !chatId) return;
+    try {
+      const res = await chatAPI.updateChat(chatId, {
+        name: groupNameDraft.trim(),
+        description: groupDescDraft.trim() || null,
+      });
+      if (res.data) dispatch(upsertChat(res.data));
+      setEditingGroup(false);
+      showToast('Настройки чата сохранены');
+    } catch {
+      showToast('Не удалось обновить чат');
+    }
+  };
+
+  const handleAddMember = async (userId) => {
+    try {
+      await chatAPI.addUsersToChat(chatId, [userId]);
+      setAddMemberQuery('');
+      setAddMemberResults([]);
+      await loadParticipants();
+      showToast('Участник добавлен');
+    } catch (err) {
+      showToast(err?.message || 'Ошибка добавления участника');
+    }
+  };
+
+  const handleKickMember = async (targetUserId) => {
+    if (!window.confirm('Удалить участника из чата?')) return;
+    try {
+      await chatAPI.removeUserFromChat(chatId, targetUserId);
+      await loadParticipants();
+      showToast('Участник удалён');
+    } catch (err) {
+      showToast(err?.message || 'Не удалось удалить участника');
+    }
+  };
+
+  const handleToggleAdmin = async (p) => {
+    const nextRole = p.role === 'admin' ? 'member' : 'admin';
+    try {
+      await chatAPI.updateParticipantRole(chatId, p.user_id, nextRole);
+      await loadParticipants();
+      showToast(nextRole === 'admin' ? 'Назначен администратором' : 'Роль изменена на участника');
+    } catch (err) {
+      showToast(err?.message || 'Не удалось изменить роль');
+    }
+  };
+
+  const handleClearHistory = async () => {
+    if (!window.confirm('Очистить всю историю сообщений в этом чате?')) return;
+    try {
+      await chatAPI.clearChatHistory(chatId);
+      dispatch(clearChatMessages(chatId));
+      showToast('История очищена');
+    } catch (err) {
+      showToast(err?.message || 'Недостаточно прав для очистки истории');
+    }
+  };
+
+  const handleLeaveOrDeleteChat = async (mode) => {
+    const confirmText = mode === 'delete' ? 'Удалить этот чат безвозвратно?' : 'Покинуть этот групповой чат?';
+    if (!window.confirm(confirmText)) return;
+    try {
+      if (mode === 'delete') {
+        await chatAPI.deleteChat(chatId);
+      } else {
+        await chatAPI.leaveChat(chatId);
+      }
+      dispatch(removeChat(chatId));
+      setShowInfoDrawer(false);
+      onBack?.();
+    } catch (err) {
+      showToast(err?.message || 'Не удалось выполнить действие');
+    }
+  };
+
+  // Shared media & files extracted from loaded messages
+  const sharedMedia = useMemo(() => {
+    const items = [];
+    chatMessages.forEach((m) => {
+      (m.media_urls || []).forEach((att) => {
+        if ((att.type || '').startsWith('image/') || (att.type || '').startsWith('video/')) {
+          items.push({ ...att, msgId: m.id, createdAt: m.created_at });
+        }
+      });
+    });
+    return items.reverse();
+  }, [chatMessages]);
+
+  const sharedFiles = useMemo(() => {
+    const items = [];
+    chatMessages.forEach((m) => {
+      (m.media_urls || []).forEach((att) => {
+        const t = att.type || '';
+        if (!t.startsWith('image/') && !t.startsWith('video/') && m.message_type !== 'voice') {
+          items.push({ ...att, msgId: m.id, createdAt: m.created_at });
+        }
+      });
+    });
+    return items.reverse();
+  }, [chatMessages]);
+
+  // Empty placeholder when no chat selected
   if (!currentChat) {
     return (
-      <div className="bg-gray-900 rounded-lg border border-gray-800 p-6 h-full flex flex-col items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4">
-            <GoComment className="text-3xl text-gray-500" />
-          </div>
-          <h3 className="text-xl font-bold text-white mb-2">Выберите чат</h3>
-          <p className="text-gray-400 text-sm">
-            Выберите чат из списка, чтобы начать общение
-          </p>
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gray-50 dark:bg-[#0b0d14]">
+        <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-purple-600/20 to-indigo-600/20 border border-purple-500/20 flex items-center justify-center mb-5">
+          <FiSend className="w-9 h-9 text-purple-500" />
         </div>
+        <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
+          Выберите чат для общения
+        </h2>
+        <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
+          Отправляйте сообщения, голосовые заметки, файлы, реакции и работайте с командой в реальном времени.
+        </p>
       </div>
     );
   }
 
+  const peerOnline =
+    currentChat.type === 'private' &&
+    (currentChat.other_user_id != null
+      ? onlineUsers[String(currentChat.other_user_id)] === 'online' || Boolean(currentChat.is_online)
+      : Boolean(currentChat.is_online));
+
+  const chatTitle = currentChat.name || currentChat.displayName || 'Чат';
+  const chatAvatar = normalizeAssetUrl(currentChat.avatar_url);
+  const currentPinned = pinnedList[pinnedIdx % Math.max(1, pinnedList.length)] || null;
+
   return (
-    <>
-      <div className="bg-gray-900 rounded-lg border border-gray-800 h-full flex flex-col overflow-hidden min-h-0">
-        {/* Шапка чата */}
-        <div className="sticky top-[70px] z-10 bg-gray-900 border-b border-gray-800 lg:static lg:z-auto">
-          <div className="p-3 sm:p-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
-            {onBack && (
-            <button 
-              onClick={onBack}
-              className="p-2 rounded hover:bg-gray-800 text-gray-400 flex-shrink-0 lg:hidden"
-              title="Назад"
-            >
-              <GoArrowLeft className="w-5 h-5" />
-            </button>
-            )}
-            
-            <div className="flex items-center gap-2 min-w-0 flex-1">
-              <div className="relative flex-shrink-0">
-                <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-center text-white font-bold">
-                  {currentChat.name?.charAt(0).toUpperCase() || 'C'}
-                </div>
-                {currentChat.is_active && (
-                  <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-green-500 rounded-full border border-gray-900"></div>
-                )}
-              </div>
-              
-              <div className="min-w-0">
-                <h3 className="text-base font-semibold text-white truncate">
-                  {currentChat.name || 'Без названия'}
-                </h3>
-                <div className="text-xs text-gray-400">
-     
-                  {typingUsers[currentChat.id]?.length > 0 ? (
-                    <TypingIndicatorComponent chatId={currentChat.id} />
-       
-                    
-                  ) : (
-                    <span>{currentChat.participants_count || 1} участников</span>
-                  )}
-                </div>
-
-              </div>
-            </div>
- 
-          </div>
-          
-          <div className="flex items-center gap-1 flex-shrink-0">
-            {currentChat.type !== 'private' && (
-              <button
-                type="button"
-                onClick={() => setShowParticipantsPanel(true)}
-                className="p-2 rounded hover:bg-gray-800 text-purple-300"
-                title="Участники: поиск и добавление в группу"
-              >
-                <FaUserFriends className="w-4 h-4" />
-              </button>
-            )}
-            <button 
-              onClick={handleClearChatHistory}
-              className="p-2 rounded hover:bg-red-900/20 text-red-400"
-              title="Очистить историю"
-            >
-              <FaTrash className="w-4 h-4" />
-            </button>
-          </div>
-
-          </div>
-          <div className="px-3 sm:px-4 pb-2">
-        {/* ПРЕВЬЮ ОТВЕТА */}
-        <ReplyPreview />
-        
-        {/* ФОРМА РЕДАКТИРОВАНИЯ */}
-        <EditMessageForm />  
-          </div>
-        </div>
-                                    
-        {/* Панель участников для групп и каналов */}
-        {currentChat.type !== 'private' && (
-          <div className="border-b border-gray-800 px-4 py-2 flex items-center justify-between text-xs text-gray-400">
-            <button
-              type="button"
-              onClick={() => setShowParticipantsPanel(prev => !prev)}
-              className="flex items-center gap-2 text-gray-300 hover:text-white"
-            >
-              <span className="font-medium">
-                Участники: {currentChat.participants_count ?? participants.length ?? 0}
-              </span>
-              <span className="text-[10px] uppercase tracking-wide">
-                {showParticipantsPanel ? 'скрыть' : 'показать'}
-              </span>
-            </button>
-            {canManageParticipants && currentUserRole && (
-              <span className="text-[10px] uppercase tracking-wide text-purple-300">
-                Ваша роль: {String(currentUserRole).toLowerCase() === 'owner' ? 'владелец' : 'администратор'}
-              </span>
-            )}
-          </div>
-        )}
-
-        {showParticipantsPanel && currentChat.type !== 'private' && (
-          <div className="px-4 py-3 border-b border-gray-800 bg-gray-900/70">
-            <div className="flex flex-col gap-3">
-              {/* Список участников */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs text-gray-400">Список участников</span>
-                  {participantsLoading && (
-                    <span className="text-[10px] text-gray-500">Загрузка...</span>
-                  )}
-                </div>
-                {participantsError && (
-                  <div className="text-xs text-red-400 mb-2">{participantsError}</div>
-                )}
-                <div className="max-h-40 overflow-y-auto space-y-1 pr-1 text-xs">
-                  {participants.length === 0 && !participantsLoading && (
-                    <div className="text-gray-500">Пока нет данных об участниках.</div>
-                  )}
-                  {participants.map((p) => {
-                    const isMe = currentUserId && String(p.user_id) === String(currentUserId)
-                    const roleLabel = String(p.role || '').toLowerCase() === 'owner'
-                      ? 'Владелец'
-                      : String(p.role || '').toLowerCase() === 'admin'
-                        ? 'Админ'
-                        : 'Участник'
-
-                    const canRemoveThisUser =
-                      canManageParticipants &&
-                      !isMe &&
-                      String(p.role || '').toLowerCase() !== 'owner'
-
-                    return (
-                      <div
-                        key={p.id || p.user_id}
-                        className="flex items-center justify-between py-1 border-b border-gray-800/60 last:border-b-0"
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <div className="w-6 h-6 rounded-full bg-gradient-to-r from-blue-600 to-teal-600 flex items-center justify-center text-[10px] text-white">
-                            {(p.username || p.user_id)?.toString().charAt(0).toUpperCase() || 'U'}
-                          </div>
-                          <div className="flex flex-col min-w-0">
-                            <span className="text-gray-200 truncate">
-                              {p.username || `user #${p.user_id}`}{isMe ? ' (вы)' : ''}
-                            </span>
-                            <span className="text-[10px] text-gray-500">{roleLabel}</span>
-                          </div>
-                        </div>
-                        {canRemoveThisUser && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveUserFromChat(p)}
-                            className="text-[11px] text-red-400 hover:text-red-300 px-2 py-1 rounded hover:bg-red-900/20"
-                          >
-                            Удалить
-                          </button>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Поиск и добавление новых участников (только владелец / админ; бэкенд POST /chats/{id}/users) */}
-              {canManageParticipants && (
-                <form onSubmit={handleSearchUsers} className="space-y-2">
-                  <span className="text-xs text-gray-400">Добавить участников</span>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="text"
-                      value={userSearchQuery}
-                      onChange={(e) => setUserSearchQuery(e.target.value)}
-                      className="flex-1 px-3 py-1.5 bg-gray-800 border border-gray-700 rounded text-xs text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
-                      placeholder="Найти пользователя по имени или нику"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!userSearchQuery.trim() || userSearchLoading}
-                      className="px-3 py-1.5 bg-purple-600 text-white text-xs rounded hover:bg-purple-700 disabled:opacity-50"
-                    >
-                      {userSearchLoading ? 'Поиск...' : 'Найти'}
-                    </button>
-                  </div>
-                  {userSearchError && (
-                    <div className="text-[11px] text-red-400">{userSearchError}</div>
-                  )}
-                  {userSearchResults.length > 0 && (
-                    <div className="max-h-32 overflow-y-auto border border-gray-800 rounded p-2 space-y-1 text-xs bg-gray-900/80">
-                      {userSearchResults.map((user) => (
-                        <button
-                          key={user.user_id}
-                          type="button"
-                          onClick={() => handleAddUserToChat(user)}
-                          className="w-full flex items-center justify-between py-1 px-2 rounded hover:bg-gray-800 text-left"
-                        >
-                          <span className="truncate text-gray-200">
-                            {user.username || `${user.name || ''} ${user.lastname || ''}`.trim() || `user #${user.user_id}`}
-                          </span>
-                          <span className="text-[10px] text-purple-300 ml-2">
-                            Добавить
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </form>
-              )}
-            </div>
-          </div>
-        )}
-
-       
-
-        {/* Область сообщений */}
-        <div 
-          ref={messagesContainerRef}
-          className="flex-1 min-h-0 p-2 overflow-y-auto bg-gray-900/50"
-        >
-          {groupMessagesByDate.length > 0 ? (
-            <div className="space-y-4">
-              {groupMessagesByDate.map((item) => {
-                if (item.type === 'date') {
-                  return (
-                    <div key={item.key} className="flex justify-center my-3">
-                      <div className="bg-gray-800 text-gray-400 text-xs px-3 py-1 rounded-full">
-                        {item.date}
-                      </div>
-                    </div>
-                  );
-                }
-                
-                const message = item.data;
-                const isOwn = isOwnMessage(message);
-                const isPinned = pinnedMessages.some(m => m.id === message.id);
-                const isSelected = selectedMessages.some(m => m.id === message.id);
-                
-                return (
-                  <MessageContextMenu key={item.key} message={message}>
-                    <div className={`relative ${isSelected ? 'ring-1 ring-blue-500 rounded-lg' : ''}`}>
-                      {isPinned && (
-                        <div className="absolute -top-1 -right-1 bg-yellow-500 text-white text-xs px-2 py-0.5 rounded-full flex items-center">
-                          <TbPinFilled className="w-3 h-3" />
-                        </div>
-                      )}
-                      
-                      <div className={`flex ${isOwn ? 'justify-end' : 'justify-start'} items-end gap-2`}>
-                        {!isOwn && (
-                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-r from-blue-600 to-teal-600 flex items-center justify-center text-white text-xs overflow-hidden">
-                            {normalizeAssetUrl(message.avatar_url) ? (
-                              <img
-                                src={normalizeAssetUrl(message.avatar_url)}
-                                alt={message.sender_name || message.username || 'User'}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              message.sender_name?.charAt(0) || message.username?.charAt(0) || 'U'
-                            )}
-                          </div>
-                        )}
-                        
-                        <div className={`max-w-[80%] rounded-lg p-3 ${
-                          isOwn 
-                            ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white' 
-                            : 'bg-gray-800 text-gray-200'
-                        }`} data-message-id={message.id}>
-                          
-                          {!isOwn && (
-                            <div className="font-semibold text-xs mb-1 text-blue-300">
-                            {message.sender_name || message.username || [message.name, message.lastname].filter(Boolean).join(' ') || 'Пользователь'}
-                            </div>
-                          )}
-
-                          {/* Превью сообщения, на которое отвечаем (если есть) */}
-                          {message.reply_to && (
-                            <div className={`mb-2 p-2 rounded text-xs ${
-                              isOwn ? 'bg-purple-700/40 text-purple-50' : 'bg-gray-700/60 text-gray-100'
-                            }`}>
-                              <div className="flex items-center gap-1 mb-1 text-[10px] uppercase tracking-wide opacity-80">
-                                <FaReply className="w-3 h-3" />
-                                <span>Ответ на сообщение</span>
-                              </div>
-                              <div className="line-clamp-2 whitespace-pre-wrap">
-                                {message.reply_to.content}
-                              </div>
-                            </div>
-                          )}
-                          
-                          <div className="mb-2 whitespace-pre-wrap text-sm">
-                            {message.content}
-                          </div>
-                          {Array.isArray(message.media_urls) && message.media_urls.length > 0 && (
-                            <div className="mb-2 space-y-2">
-                              {message.media_urls.map((media, idx) => {
-                                const url = getMediaUrl(media)
-                                if (!url) return null
-                                const kind = getMediaKind(media, url)
-                                const filename = getMediaFilename(media, url)
-                                const fileSize = formatFileSize(media?.size)
-
-                                if (kind === 'video') {
-                                  return (
-                                    <video
-                                      key={idx}
-                                      src={url}
-                                      controls
-                                      preload="metadata"
-                                      className="max-h-56 rounded-lg border border-gray-700"
-                                    />
-                                  )
-                                }
-
-                                if (kind === 'image') {
-                                  return (
-                                    <a key={idx} href={url} target="_blank" rel="noreferrer" className="inline-block">
-                                      <img src={url} alt={filename} className="max-h-56 rounded-lg border border-gray-700" />
-                                    </a>
-                                  )
-                                }
-
-                                return (
-                                  <div key={idx} className={`rounded-lg border px-3 py-2 ${isOwn ? 'border-purple-300/40 bg-black/10' : 'border-gray-700 bg-gray-900/40'}`}>
-                                    {(() => {
-                                      const fileCategory = getFileCategory(media, url)
-                                      const FileIcon = fileCategory.icon
-                                      const isPdf = fileCategory.kind === 'pdf'
-                                      return (
-                                        <>
-                                          <div className="flex items-center gap-2 mb-2">
-                                            <FileIcon className="w-4 h-4 opacity-80" />
-                                            <div className="text-xs truncate flex-1" title={filename}>{filename}</div>
-                                          </div>
-                                          <div className="text-[11px] opacity-80 mb-2">
-                                            {fileCategory.label}
-                                            {fileSize ? ` · ${fileSize}` : ''}
-                                          </div>
-                                          <div className="flex items-center gap-2">
-                                            {isPdf && (
-                                              <button
-                                                type="button"
-                                                onClick={() => setPdfPreview({ isOpen: true, url, title: filename })}
-                                                className="inline-flex items-center rounded px-2 py-1 text-xs bg-purple-700/70 hover:bg-purple-700"
-                                              >
-                                                Открыть PDF
-                                              </button>
-                                            )}
-                                            <a
-                                              href={url}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              download={filename}
-                                              className="inline-flex items-center rounded px-2 py-1 text-xs bg-gray-800 hover:bg-gray-700"
-                                            >
-                                              Скачать файл
-                                            </a>
-                                          </div>
-                                        </>
-                                      )
-                                    })()}
-                                  </div>
-                                )
-                              })}
-                            </div>
-                          )}
-                          
-                          <div className={`text-xs flex items-center justify-between ${
-                            isOwn ? 'text-purple-200' : 'text-gray-400'
-                          }`}>
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleToggleLike(message)}
-                                className="inline-flex items-center gap-1 hover:opacity-80"
-                                title="Лайк"
-                              >
-                                {message.is_liked_by_user ? <FaHeart className="w-3 h-3 text-pink-400" /> : <FaRegHeart className="w-3 h-3" />}
-                                <span>{message.likes_count || 0}</span>
-                              </button>
-                              <span>{formatMessageTime(message.timestamp || message.created_at)}</span>
-                            </div>
-                            
-                            {isOwn && (
-                              <div className="ml-2">
-                                {isMessageRead(message) ? (
-                                  <IoCheckmarkDoneOutline className='w-4 h-4' />
-                                ) : (
-                                  <svg className="w-3 h-3 opacity-60" fill="currentColor" viewBox="0 0 20 20">
-                                    <path d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"/>
-                                  </svg>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        
-                        {isOwn && (
-                          <div className="flex-shrink-0 w-8 h-8 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-center text-white text-xs">
-                            {message.sender_name?.charAt(0) || 'Y'}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </MessageContextMenu>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="h-full flex flex-col items-center justify-center p-6">
-              <div className="w-16 h-16 rounded-full bg-gray-800 flex items-center justify-center mx-auto mb-4">
-                <GoComment className="text-3xl text-gray-500" />
-              </div>
-              <h3 className="text-lg font-bold text-white mb-2">Нет сообщений</h3>
-              <p className="text-gray-400 text-sm text-center">
-                Отправьте первое сообщение в этот чат!
-              </p>
-            </div>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
-
-        {/* Форма ввода сообщения + медиа */}
-        <div className="p-3 border-t border-gray-800">
-          {currentChat?.type === 'channel' && !canWriteInChannel ? (
-            <div className="py-4 px-3 bg-gray-800/50 rounded-lg border border-gray-700 text-center">
-              {channelWriteCheckLoading ? (
-                <p className="text-gray-400 text-sm">Проверка доступа...</p>
-              ) : (
-                <p className="text-gray-400 text-sm">
-                  Писать в канал могут только участники проекта. Вы подписаны на канал и можете читать сообщения.
-                </p>
-              )}
-            </div>
-          ) : (
-            <form onSubmit={handleSubmit} className="space-y-2">
-              {attachedFiles.length > 0 && (
-                <div className="flex flex-wrap gap-2 text-xs text-gray-300">
-                  {attachedFiles.map((file, idx) => (
-                    <span
-                      key={idx}
-                      className="px-2 py-1 bg-gray-800 rounded border border-gray-700 max-w-[200px] truncate"
-                      title={file.name}
-                    >
-                      {file.name}
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="flex items-center gap-2">
-                <label className="p-2 rounded-lg bg-gray-800 border border-gray-700 text-gray-300 cursor-pointer hover:bg-gray-700">
-                  <GoPaperclip className="w-5 h-5" />
-                  <input
-                    type="file"
-                    multiple
-                    className="hidden"
-                    onChange={handleFileChange}
-                  />
-                </label>
-                <input 
-                  ref={inputRef}
-                  type="text"
-                  value={messageInput}
-                  onChange={(e) => {
-                    const nextValue = e.target.value
-                    setMessageInput(nextValue)
-
-                    if (!currentChat?.id) return
-
-                    // отправляем "печатает" не чаще, чем раз в 700мс
-                    const now = Date.now()
-                    if (nextValue.trim().length > 0 && now - lastTypingSignalAtRef.current > 700) {
-                      lastTypingSignalAtRef.current = now
-                      handleTyping(currentChat.id, true)
-                    }
-
-                    // дебаунс "перестал печатать"
-                    if (typingStopTimerRef.current) {
-                      clearTimeout(typingStopTimerRef.current)
-                    }
-                    typingStopTimerRef.current = setTimeout(() => {
-                      if (currentChat?.id) {
-                        handleTyping(currentChat.id, false)
-                      }
-                    }, 1200)
-                  }}
-                  className="flex-1 px-4 py-2 bg-gray-800 border border-gray-700 rounded-lg 
-                           text-white placeholder-gray-500 text-sm
-                           focus:outline-none focus:border-purple-500"
-                  placeholder="Введите сообщение..."
-                  disabled={isSending || isSendingMedia}
-                />
-                
-                <button
-                  type="submit"
-                  disabled={(!messageInput.trim() && attachedFiles.length === 0) || isSending || isSendingMedia}
-                  className="px-4 py-2 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg
-                           hover:opacity-90 disabled:opacity-50 text-sm"
-                >
-                  {isSending || isSendingMedia ? '...' : 'Отпр'}
-                </button>
-              </div>
-            </form>
-          )}
-        </div>
-      </div>
-
-      {/* МОДАЛКА ПЕРЕСЫЛКИ */}
-      <ForwardModal />
-      
-      {/* ИНФОРМАЦИЯ О ВЫБРАННЫХ СООБЩЕНИЯХ */}
-      <SelectedMessagesInfo />
-
-      {pdfPreview.isOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 p-4 flex items-center justify-center">
-          <div className="w-full max-w-5xl h-[85vh] bg-gray-900 border border-gray-700 rounded-lg overflow-hidden flex flex-col">
-            <div className="px-4 py-3 border-b border-gray-700 flex items-center justify-between">
-              <div className="text-sm text-gray-200 truncate" title={pdfPreview.title}>
-                {pdfPreview.title || 'PDF'}
-              </div>
-              <button
-                type="button"
-                onClick={() => setPdfPreview({ isOpen: false, url: '', title: '' })}
-                className="p-2 rounded hover:bg-gray-800 text-gray-300"
-              >
-                <GoX className="w-4 h-4" />
-              </button>
-            </div>
-            <iframe
-              src={pdfPreview.url}
-              title={pdfPreview.title || 'PDF preview'}
-              className="w-full h-full bg-white"
-            />
+    <div
+      className="flex h-full min-h-0 relative bg-gray-50 dark:bg-[#0b0d14] text-gray-900 dark:text-white"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDraggingFiles(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDraggingFiles(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDraggingFiles(false);
+        if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+      }}
+    >
+      {/* Drag & drop overlay */}
+      {isDraggingFiles && (
+        <div className="absolute inset-0 z-40 bg-purple-600/20 backdrop-blur-sm border-2 border-dashed border-purple-500 flex items-center justify-center pointer-events-none">
+          <div className="bg-white dark:bg-gray-900 px-6 py-4 rounded-2xl shadow-2xl border border-purple-500/40 text-center">
+            <FiPaperclip className="w-8 h-8 text-purple-500 mx-auto mb-2" />
+            <p className="font-semibold text-sm">Отпустите файлы, чтобы прикрепить к сообщению</p>
           </div>
         </div>
       )}
-    </>
+
+      {/* Toast notification */}
+      {toastMsg && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-gray-900/90 dark:bg-white/95 text-white dark:text-gray-900 text-xs font-medium shadow-lg">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* Основная колонка диалога */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        {/* TOP HEADER */}
+        <div className="px-4 py-2.5 bg-white/95 dark:bg-[#111420]/95 backdrop-blur border-b border-gray-200 dark:border-gray-800/80 flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBack}
+              className="lg:hidden p-2 -ml-1 rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+            >
+              <FiArrowLeft className="w-5 h-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowInfoDrawer((v) => !v)}
+              className="flex items-center gap-3 min-w-0 text-left group"
+            >
+              <div className="relative flex-shrink-0">
+                {chatAvatar ? (
+                  <img src={chatAvatar} alt={chatTitle} className="w-10 h-10 rounded-full object-cover" />
+                ) : (
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white font-semibold flex items-center justify-center text-sm">
+                    {chatTitle.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                {peerOnline && (
+                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#111420]" />
+                )}
+              </div>
+
+              <div className="min-w-0">
+                <h2 className="font-semibold text-sm sm:text-base truncate group-hover:text-purple-500 transition-colors">
+                  {chatTitle}
+                </h2>
+                <div className="text-xs truncate">
+                  {activeTyping.length > 0 ? (
+                    <span className="text-purple-500 dark:text-purple-400 font-medium animate-pulse">
+                      {activeTyping.length === 1
+                        ? `${activeTyping[0].display_name} печатает...`
+                        : `${activeTyping.map((t) => t.display_name).slice(0, 2).join(', ')} печатают...`}
+                    </span>
+                  ) : currentChat.type === 'private' ? (
+                    <span className={peerOnline ? 'text-emerald-500 font-medium' : 'text-gray-400'}>
+                      {peerOnline ? 'в сети' : 'был(а) недавно'}
+                    </span>
+                  ) : currentChat.type === 'channel' ? (
+                    <span className="text-cyan-500">Канал проекта</span>
+                  ) : (
+                    <span className="text-gray-400">
+                      {currentChat.participants_count || participants.length || 0} участн.
+                    </span>
+                  )}
+                </div>
+              </div>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1 flex-shrink-0">
+            {currentChat.type === 'private' && currentChat.other_user_id && (
+              <Link
+                to={`/user_profile/${currentChat.other_user_id}`}
+                title="Открыть профиль"
+                className="hidden sm:inline-flex items-center px-2.5 py-1.5 rounded-xl text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              >
+                Профиль
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setShowSearch((v) => !v);
+                setSearchMatches([]);
+              }}
+              title="Поиск по чату"
+              className={`p-2 rounded-xl transition-colors ${
+                showSearch
+                  ? 'bg-purple-600/15 text-purple-500'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              <FiSearch className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowInfoDrawer((v) => !v)}
+              title="Информация о чате"
+              className={`p-2 rounded-xl transition-colors ${
+                showInfoDrawer
+                  ? 'bg-purple-600/15 text-purple-500'
+                  : 'text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+              }`}
+            >
+              <FiInfo className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* IN-CHAT SEARCH BAR */}
+        {showSearch && (
+          <form
+            onSubmit={handleSearchMessages}
+            className="px-4 py-2 bg-gray-100/90 dark:bg-[#151929] border-b border-gray-200 dark:border-gray-800 flex items-center gap-2 flex-shrink-0"
+          >
+            <FiSearch className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <input
+              type="text"
+              autoFocus
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Найти сообщение в чате..."
+              className="flex-1 bg-transparent text-sm focus:outline-none"
+            />
+            {isSearchingMsgs ? (
+              <span className="text-xs text-gray-400">Поиск...</span>
+            ) : searchMatches.length > 0 ? (
+              <div className="flex items-center gap-1 text-xs text-gray-500">
+                <span>
+                  {searchIndex + 1} / {searchMatches.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => navigateSearchMatch(-1)}
+                  className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded"
+                >
+                  <FiChevronUp className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateSearchMatch(1)}
+                  className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded"
+                >
+                  <FiChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+            ) : searchTerm.trim() ? (
+              <span className="text-xs text-gray-400">0 найдено</span>
+            ) : null}
+            <button
+              type="submit"
+              className="px-2.5 py-1 rounded-lg bg-purple-600 text-white text-xs font-medium hover:bg-purple-500"
+            >
+              Найти
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setShowSearch(false);
+                setSearchTerm('');
+                setSearchMatches([]);
+              }}
+              className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            >
+              <FiX className="w-4 h-4" />
+            </button>
+          </form>
+        )}
+
+        {/* PINNED MESSAGE BAR (Telegram style) */}
+        {currentPinned && (
+          <div className="px-4 py-2 bg-white/90 dark:bg-[#131726] border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                scrollToMessage(currentPinned.id);
+                if (pinnedList.length > 1) {
+                  setPinnedIdx((i) => (i + 1) % pinnedList.length);
+                }
+              }}
+              className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+            >
+              <div className="w-1 h-8 rounded-full bg-purple-500 flex-shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-purple-500 flex items-center gap-1">
+                  <TbPinFilled className="w-3.5 h-3.5" />
+                  Закреплённое сообщение {pinnedList.length > 1 ? `(${(pinnedIdx % pinnedList.length) + 1}/${pinnedList.length})` : ''}
+                </p>
+                <p className="text-xs text-gray-600 dark:text-gray-300 truncate">
+                  {currentPinned.content || '📎 Вложение'}
+                </p>
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => togglePinMessage(currentPinned)}
+              title="Открепить"
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+            >
+              <FiX className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* MULTI-SELECT ACTION BAR */}
+        {selectedIds.length > 0 && (
+          <div className="px-4 py-2 bg-purple-600 text-white flex items-center justify-between gap-3 flex-shrink-0">
+            <span className="text-sm font-medium">Выбрано: {selectedIds.length}</span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowForwardModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-semibold"
+              >
+                <FiCornerUpRight className="w-3.5 h-3.5" />
+                Переслать
+              </button>
+              <button
+                type="button"
+                onClick={handleBatchDelete}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-red-500/80 hover:bg-red-500 text-xs font-semibold"
+              >
+                <FiTrash2 className="w-3.5 h-3.5" />
+                Удалить
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                className="p-1 rounded-lg hover:bg-white/20"
+              >
+                <FiX className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* MESSAGES LIST */}
+        <div
+          ref={scrollContainerRef}
+          onScroll={handleScroll}
+          className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 py-4 space-y-1 relative"
+        >
+          {hasMore && (
+            <div className="flex justify-center pb-3">
+              <button
+                type="button"
+                onClick={handleLoadOlder}
+                disabled={messagesLoading}
+                className="px-4 py-1.5 rounded-full text-xs font-medium bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-purple-500 text-gray-600 dark:text-gray-300 shadow-sm transition-colors"
+              >
+                {messagesLoading ? 'Загрузка...' : 'Загрузить ранние сообщения'}
+              </button>
+            </div>
+          )}
+
+          {messagesLoading && chatMessages.length === 0 ? (
+            <div className="flex items-center justify-center py-20">
+              <div className="animate-spin w-8 h-8 rounded-full border-2 border-purple-500 border-t-transparent" />
+            </div>
+          ) : chatMessages.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 text-center text-gray-400">
+              <div className="text-4xl mb-3">👋</div>
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Сообщений пока нет</p>
+              <p className="text-xs mt-1">Напишите первое сообщение, чтобы начать диалог</p>
+            </div>
+          ) : (
+            chatMessages.map((msg, idx) => {
+              const own = isOwnMsg(msg);
+              const prev = idx > 0 ? chatMessages[idx - 1] : null;
+              const next = idx < chatMessages.length - 1 ? chatMessages[idx + 1] : null;
+
+              const msgDate = new Date(msg.created_at || 0);
+              const prevDate = prev ? new Date(prev.created_at || 0) : null;
+              const showDateDivider =
+                !prevDate ||
+                msgDate.toDateString() !== prevDate.toDateString();
+
+              const sameAuthorPrev =
+                !showDateDivider &&
+                prev &&
+                String(prev.user_id) === String(msg.user_id) &&
+                msgDate.getTime() - prevDate.getTime() < 3 * 60 * 1000;
+
+              const sameAuthorNext =
+                next &&
+                String(next.user_id) === String(msg.user_id) &&
+                new Date(next.created_at || 0).toDateString() === msgDate.toDateString() &&
+                new Date(next.created_at || 0).getTime() - msgDate.getTime() < 3 * 60 * 1000;
+
+              const senderName =
+                `${msg.name || ''} ${msg.lastname || ''}`.trim() ||
+                msg.username ||
+                `Пользователь #${msg.user_id}`;
+              const senderAvatar = normalizeAssetUrl(msg.avatar_url);
+              const isSelected = selectedIds.includes(msg.id);
+              const isHighlighted = highlightedMsgId === String(msg.id);
+              const { isRead, readers } = getReadInfo(msg);
+              const reactionsObj = msg.reactions || {};
+              const reactionEntries = Object.entries(reactionsObj).filter(([, uids]) => Array.isArray(uids) && uids.length > 0);
+
+              return (
+                <React.Fragment key={msg.id}>
+                  {showDateDivider && (
+                    <div className="flex justify-center my-4">
+                      <span className="px-3 py-1 rounded-full text-[11px] font-medium bg-gray-200/80 dark:bg-gray-800/90 text-gray-600 dark:text-gray-300 shadow-sm">
+                        {formatDateDivider(msg.created_at)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div
+                    data-msg-id={msg.id}
+                    onClick={() => {
+                      if (selectedIds.length > 0) {
+                        setSelectedIds((prevSel) =>
+                          prevSel.includes(msg.id)
+                            ? prevSel.filter((i) => i !== msg.id)
+                            : [...prevSel, msg.id]
+                        );
+                      }
+                    }}
+                    className={`group flex items-end gap-2 ${own ? 'justify-end' : 'justify-start'} ${
+                      sameAuthorPrev ? 'mt-0.5' : 'mt-3'
+                    } ${isSelected ? 'bg-purple-500/15 -mx-2 px-2 py-1 rounded-xl' : ''} ${
+                      isHighlighted ? 'ring-2 ring-purple-500 bg-purple-500/15 -mx-2 px-2 py-1 rounded-xl transition-all' : ''
+                    }`}
+                  >
+                    {/* Аватар собеседника в групповых/личных чатах */}
+                    {!own && (
+                      <div className="w-8 flex-shrink-0">
+                        {!sameAuthorNext && (
+                          senderAvatar ? (
+                            <img src={senderAvatar} alt={senderName} className="w-8 h-8 rounded-full object-cover" />
+                          ) : (
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 text-white text-xs font-bold flex items-center justify-center">
+                              {senderName[0]?.toUpperCase() || 'U'}
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )}
+
+                    {/* Контейнер пузыря + быстрых кнопок */}
+                    <div className={`relative max-w-[82%] sm:max-w-[70%] flex flex-col ${own ? 'items-end' : 'items-start'}`}>
+                      {/* Hover Quick Action Toolbar */}
+                      {selectedIds.length === 0 && (
+                        <div
+                          className={`opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity absolute -top-8 z-20 flex items-center gap-0.5 px-1.5 py-1 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-lg ${
+                            own ? 'right-0' : 'left-0'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReactionPickerMsgId((prevId) => (prevId === msg.id ? null : msg.id));
+                            }}
+                            title="Реакция"
+                            className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-300"
+                          >
+                            <FiSmile className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReplyTo(msg);
+                              setEditingMsg(null);
+                              textareaRef.current?.focus();
+                            }}
+                            title="Ответить"
+                            className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-300"
+                          >
+                            <FiCornerUpLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedIds([msg.id]);
+                              setShowForwardModal(true);
+                            }}
+                            title="Переслать"
+                            className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-300"
+                          >
+                            <FiCornerUpRight className="w-3.5 h-3.5" />
+                          </button>
+                          {currentChat.type !== 'channel' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                togglePinMessage(msg);
+                              }}
+                              title={msg.is_pinned ? 'Открепить' : 'Закрепить'}
+                              className={`p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 ${
+                                msg.is_pinned ? 'text-purple-500' : 'text-gray-500 dark:text-gray-300'
+                              }`}
+                            >
+                              {msg.is_pinned ? <TbPinFilled className="w-3.5 h-3.5" /> : <TbPin className="w-3.5 h-3.5" />}
+                            </button>
+                          )}
+                          {msg.content && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCopy(msg);
+                              }}
+                              title="Копировать"
+                              className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-300"
+                            >
+                              {copiedId === msg.id ? <FiCheck className="w-3.5 h-3.5 text-emerald-500" /> : <FiCopy className="w-3.5 h-3.5" />}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedIds([msg.id]);
+                            }}
+                            title="Выбрать"
+                            className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-300"
+                          >
+                            <FiCheckSquare className="w-3.5 h-3.5" />
+                          </button>
+                          {own && msg.message_type !== 'voice' && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStartEdit(msg);
+                              }}
+                              title="Редактировать"
+                              className="p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-300"
+                            >
+                              <FiEdit2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {(own || canManageGroup) && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeleteSingle(msg);
+                              }}
+                              title="Удалить"
+                              className="p-1 rounded-lg hover:bg-red-500/15 text-red-500"
+                            >
+                              <FiTrash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Quick emoji reaction popover */}
+                      {reactionPickerMsgId === msg.id && (
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className={`absolute -top-11 z-30 flex items-center gap-1 px-2 py-1 rounded-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-xl ${
+                            own ? 'right-0' : 'left-0'
+                          }`}
+                        >
+                          {QUICK_REACTIONS.map((em) => (
+                            <button
+                              key={em}
+                              type="button"
+                              onClick={() => {
+                                toggleReaction(msg.id, em);
+                                setReactionPickerMsgId(null);
+                              }}
+                              className="w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 hover:scale-125 transition-transform text-base"
+                            >
+                              {em}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Message Bubble */}
+                      <div
+                        className={`px-3.5 py-2 shadow-sm text-sm leading-relaxed ${
+                          own
+                            ? `bg-gradient-to-br from-purple-600 to-indigo-600 text-white rounded-2xl ${
+                                !sameAuthorNext ? 'rounded-br-sm' : ''
+                              }`
+                            : `bg-white dark:bg-[#171b2b] text-gray-900 dark:text-gray-100 border border-gray-200/80 dark:border-gray-800 rounded-2xl ${
+                                !sameAuthorNext ? 'rounded-bl-sm' : ''
+                              }`
+                        }`}
+                      >
+                        {/* Sender Name in Groups */}
+                        {!own && !sameAuthorPrev && currentChat.type !== 'private' && (
+                          <p className="text-xs font-semibold text-purple-500 dark:text-purple-400 mb-1">
+                            {senderName}
+                          </p>
+                        )}
+
+                        {/* Forwarded Header */}
+                        {msg.is_forwarded && (
+                          <div
+                            className={`flex items-center gap-1 text-[11px] mb-1 ${
+                              own ? 'text-purple-200' : 'text-purple-500 dark:text-purple-400'
+                            }`}
+                          >
+                            <FiCornerUpRight className="w-3 h-3" />
+                            <span>
+                              Переслано
+                              {msg.original_message_preview?.sender?.name
+                                ? ` от ${msg.original_message_preview.sender.name}`
+                                : msg.original_message_preview?.sender?.username
+                                ? ` от @${msg.original_message_preview.sender.username}`
+                                : ''}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Reply Quote */}
+                        {msg.reply_to && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              scrollToMessage(msg.reply_to.id);
+                            }}
+                            className={`w-full text-left mb-1.5 pl-2.5 pr-2 py-1 rounded-lg border-l-2 text-xs transition-opacity hover:opacity-90 ${
+                              own
+                                ? 'bg-black/20 border-white/80 text-purple-100'
+                                : 'bg-gray-100 dark:bg-gray-800/80 border-purple-500 text-gray-600 dark:text-gray-300'
+                            }`}
+                          >
+                            <p className="font-semibold text-[11px] truncate">
+                              {msg.reply_to.sender?.name || msg.reply_to.sender?.username || 'Сообщение'}
+                            </p>
+                            <p className="truncate opacity-80">
+                              {msg.reply_to.content || '📎 Вложение'}
+                            </p>
+                          </button>
+                        )}
+
+                        {/* Voice Message */}
+                        {msg.message_type === 'voice' && msg.media_urls?.[0]?.url && (
+                          <VoiceMessagePlayer
+                            url={normalizeAssetUrl(msg.media_urls[0].url)}
+                            duration={msg.voice_duration || 0}
+                            isOwn={own}
+                          />
+                        )}
+
+                        {/* Media / File Attachments */}
+                        {msg.message_type !== 'voice' && Array.isArray(msg.media_urls) && msg.media_urls.length > 0 && (
+                          <div className="space-y-2 mb-1.5">
+                            {msg.media_urls.map((att, aIdx) => {
+                              const url = normalizeAssetUrl(att.url);
+                              const mime = att.type || '';
+                              if (mime.startsWith('image/')) {
+                                return (
+                                  <img
+                                    key={aIdx}
+                                    src={url}
+                                    alt={att.filename || 'Фото'}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setLightboxMedia({ url, filename: att.filename });
+                                    }}
+                                    className="max-h-72 rounded-xl object-cover cursor-zoom-in hover:opacity-95 transition-opacity"
+                                  />
+                                );
+                              }
+                              if (mime.startsWith('video/')) {
+                                return (
+                                  <video
+                                    key={aIdx}
+                                    src={url}
+                                    controls
+                                    className="max-h-72 rounded-xl w-full bg-black"
+                                  />
+                                );
+                              }
+                              if (mime.startsWith('audio/')) {
+                                return <VoiceMessagePlayer key={aIdx} url={url} duration={0} isOwn={own} />;
+                              }
+                              const isPdf = mime === 'application/pdf' || (att.filename || '').toLowerCase().endsWith('.pdf');
+                              return (
+                                <div
+                                  key={aIdx}
+                                  className={`flex items-center gap-2.5 p-2.5 rounded-xl ${
+                                    own ? 'bg-black/20' : 'bg-gray-100 dark:bg-gray-800/80'
+                                  }`}
+                                >
+                                  <div className="w-9 h-9 rounded-lg bg-purple-500/20 flex items-center justify-center flex-shrink-0">
+                                    {isPdf ? <FiFileText className="w-4 h-4" /> : <FiFile className="w-4 h-4" />}
+                                  </div>
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-xs font-medium truncate">{att.filename || 'Файл'}</p>
+                                    <p className="text-[10px] opacity-70">{formatFileSize(att.size)}</p>
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    {isPdf && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setPdfModal({ url, title: att.filename || 'PDF' });
+                                        }}
+                                        className="px-2 py-1 text-[10px] rounded-lg bg-white/15 hover:bg-white/25"
+                                      >
+                                        Открыть
+                                      </button>
+                                    )}
+                                    <a
+                                      href={url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      download={att.filename}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="p-1.5 rounded-lg bg-white/15 hover:bg-white/25"
+                                      title="Скачать"
+                                    >
+                                      <FiDownload className="w-3.5 h-3.5" />
+                                    </a>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Message Text */}
+                        {msg.content && <div>{renderFormattedText(msg.content, own)}</div>}
+
+                        {/* Timestamp + Edited + Read Receipts */}
+                        <div
+                          className={`flex items-center justify-end gap-1.5 mt-1 text-[10px] ${
+                            own ? 'text-purple-200' : 'text-gray-400'
+                          }`}
+                        >
+                          {msg.is_pinned && <TbPinFilled className="w-3 h-3 opacity-80" title="Закреплено" />}
+                          {msg.is_edited && <span className="italic opacity-80">изменено</span>}
+                          <span>{formatTime(msg.created_at)}</span>
+                          {own && currentChat.type !== 'channel' && (
+                            <span
+                              title={
+                                isRead
+                                  ? readers.length > 0
+                                    ? `Прочитали: ${readers.map((r) => r.username || `ID ${r.uid}`).join(', ')}`
+                                    : 'Прочитано'
+                                  : 'Доставлено'
+                              }
+                            >
+                              {isRead ? (
+                                <IoCheckmarkDoneOutline className="w-4 h-4 text-sky-300" />
+                              ) : (
+                                <IoCheckmarkOutline className="w-3.5 h-3.5 text-purple-200/80" />
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Multi-Emoji Reactions Row */}
+                      {reactionEntries.length > 0 && (
+                        <div className={`flex flex-wrap gap-1 mt-1 ${own ? 'justify-end' : 'justify-start'}`}>
+                          {reactionEntries.map(([emoji, uids]) => {
+                            const iReacted = uids.some((u) => String(u) === String(currentUserId));
+                            return (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleReaction(msg.id, emoji);
+                                }}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs border transition-all ${
+                                  iReacted
+                                    ? 'bg-purple-600/20 border-purple-500/60 text-purple-600 dark:text-purple-300 font-semibold'
+                                    : 'bg-white dark:bg-gray-900 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 hover:border-purple-400'
+                                }`}
+                              >
+                                <span>{emoji}</span>
+                                <span className="text-[11px]">{uids.length}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </React.Fragment>
+              );
+            })
+          )}
+
+          {/* Floating Jump-to-Bottom button */}
+          {showScrollDown && (
+            <button
+              type="button"
+              onClick={() => scrollToBottom(true)}
+              className="sticky bottom-3 float-right w-10 h-10 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-lg flex items-center justify-center text-gray-600 dark:text-gray-200 hover:text-purple-500 transition-transform hover:scale-105"
+              title="К новым сообщениям"
+            >
+              <FiChevronDown className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+
+        {/* COMPOSER AREA */}
+        {currentChat.type === 'channel' && !canWriteChannel ? (
+          <div className="px-4 py-3 bg-white dark:bg-[#111420] border-t border-gray-200 dark:border-gray-800 text-center text-xs text-gray-500 dark:text-gray-400">
+            Только администраторы проекта могут публиковать сообщения в этом канале
+          </div>
+        ) : (
+          <div className="bg-white dark:bg-[#111420] border-t border-gray-200 dark:border-gray-800/80 px-3 sm:px-4 py-2.5 flex-shrink-0 relative">
+            {/* Reply / Edit Banner ABOVE Composer */}
+            {(replyTo || editingMsg) && (
+              <div className="mb-2 px-3 py-2 rounded-xl bg-gray-100 dark:bg-gray-800/80 border-l-4 border-purple-500 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-purple-600 dark:text-purple-400">
+                    {editingMsg
+                      ? 'Редактирование сообщения'
+                      : `Ответ на ${replyTo.name || replyTo.username || 'сообщение'}`}
+                  </p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                    {(editingMsg || replyTo).content || '📎 Вложение'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplyTo(null);
+                    setEditingMsg(null);
+                    if (editingMsg) setText('');
+                  }}
+                  className="p-1 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400"
+                >
+                  <FiX className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+
+            {/* Attached Files Preview Strip */}
+            {attachedFiles.length > 0 && (
+              <div className="mb-2 flex items-center gap-2 overflow-x-auto pb-1">
+                {attachedFiles.map((item) => (
+                  <div
+                    key={item.id}
+                    className="relative flex-shrink-0 flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 max-w-[180px]"
+                  >
+                    {item.previewUrl ? (
+                      <img src={item.previewUrl} alt="" className="w-9 h-9 rounded-lg object-cover" />
+                    ) : (
+                      <FiFile className="w-5 h-5 text-purple-500 flex-shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs truncate">{item.file.name}</p>
+                      <p className="text-[10px] text-gray-400">{formatFileSize(item.file.size)}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAttachedFile(item.id)}
+                      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow"
+                    >
+                      <FiX className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Emoji Picker Popover */}
+            {showEmojiPicker && (
+              <div className="absolute bottom-full left-4 mb-2 p-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl grid grid-cols-8 gap-1.5 z-30">
+                {EMOJI_PALETTE.map((em) => (
+                  <button
+                    key={em}
+                    type="button"
+                    onClick={() => {
+                      setText((prev) => prev + em);
+                      textareaRef.current?.focus();
+                    }}
+                    className="w-8 h-8 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-lg flex items-center justify-center transition-transform hover:scale-110"
+                  >
+                    {em}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Recording Bar OR Input Form */}
+            {isRecording ? (
+              <div className="flex items-center justify-between gap-3 py-1.5 px-3 rounded-xl bg-red-500/10 border border-red-500/30">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-3 h-3 rounded-full bg-red-500 animate-ping" />
+                  <span className="text-sm font-semibold text-red-500">
+                    Запись голосового... {Math.floor(recordingSeconds / 60)}:
+                    {(recordingSeconds % 60).toString().padStart(2, '0')}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => stopVoiceRecording(false)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-medium bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700"
+                  >
+                    Отмена
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stopVoiceRecording(true)}
+                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-purple-600 hover:bg-purple-500 text-white flex items-center gap-1.5"
+                  >
+                    <FiSend className="w-3.5 h-3.5" />
+                    Отправить
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="flex items-end gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length) addFiles(e.target.files);
+                    e.target.value = '';
+                  }}
+                />
+                {!editingMsg && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Прикрепить файлы"
+                    className="p-2.5 rounded-xl text-gray-500 dark:text-gray-400 hover:text-purple-500 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0"
+                  >
+                    <FiPaperclip className="w-5 h-5" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setShowEmojiPicker((v) => !v)}
+                  title="Эмодзи"
+                  className={`p-2.5 rounded-xl transition-colors flex-shrink-0 ${
+                    showEmojiPicker
+                      ? 'bg-purple-600/15 text-purple-500'
+                      : 'text-gray-500 dark:text-gray-400 hover:text-purple-500 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  }`}
+                >
+                  <FiSmile className="w-5 h-5" />
+                </button>
+
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={text}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    e.target.style.height = 'auto';
+                    e.target.style.height = `${Math.min(140, e.target.scrollHeight)}px`;
+                    if (e.target.value.trim()) handleTyping(true);
+                    else handleTyping(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSubmit();
+                    }
+                    if (e.key === 'Escape' && (editingMsg || replyTo)) {
+                      setEditingMsg(null);
+                      setReplyTo(null);
+                      if (editingMsg) setText('');
+                    }
+                  }}
+                  placeholder={
+                    attachedFiles.length > 0
+                      ? 'Добавить подпись к вложению...'
+                      : 'Написать сообщение... (Shift+Enter — перенос)'
+                  }
+                  className="flex-1 resize-none max-h-36 px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 border border-transparent focus:border-purple-500/60 focus:bg-white dark:focus:bg-gray-900 text-sm focus:outline-none transition-all placeholder-gray-500"
+                />
+
+                {text.trim() || attachedFiles.length > 0 || editingMsg ? (
+                  <button
+                    type="submit"
+                    disabled={isSending}
+                    className="p-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white shadow-md shadow-purple-600/25 transition-all flex-shrink-0"
+                    title="Отправить"
+                  >
+                    <FiSend className="w-5 h-5" />
+                  </button>
+                ) : currentChat.type !== 'channel' ? (
+                  <button
+                    type="button"
+                    onClick={startVoiceRecording}
+                    title="Записать голосовое сообщение"
+                    className="p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-purple-600 hover:text-white text-gray-600 dark:text-gray-300 transition-colors flex-shrink-0"
+                  >
+                    <FiMic className="w-5 h-5" />
+                  </button>
+                ) : null}
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* RIGHT DRAWER: CHAT INFO / MEDIA / FILES / MEMBERS */}
+      {showInfoDrawer && (
+        <div className="w-full sm:w-80 xl:w-96 flex-shrink-0 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0f111a] flex flex-col h-full absolute sm:static inset-0 z-30">
+          <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+            <h3 className="font-semibold text-sm">Информация о чате</h3>
+            <button
+              type="button"
+              onClick={() => setShowInfoDrawer(false)}
+              className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500"
+            >
+              <FiX className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Chat Summary */}
+          <div className="p-4 border-b border-gray-200 dark:border-gray-800 text-center">
+            {chatAvatar ? (
+              <img src={chatAvatar} alt={chatTitle} className="w-16 h-16 rounded-full object-cover mx-auto mb-2" />
+            ) : (
+              <div className="w-16 h-16 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-xl font-bold flex items-center justify-center mx-auto mb-2">
+                {chatTitle.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+
+            {editingGroup ? (
+              <div className="space-y-2 mt-2 text-left">
+                <input
+                  type="text"
+                  value={groupNameDraft}
+                  onChange={(e) => setGroupNameDraft(e.target.value)}
+                  className="w-full px-3 py-1.5 text-sm rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700"
+                  placeholder="Название группы"
+                />
+                <textarea
+                  rows={2}
+                  value={groupDescDraft}
+                  onChange={(e) => setGroupDescDraft(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 resize-none"
+                  placeholder="Описание группы"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleSaveGroupEdit}
+                    className="flex-1 py-1.5 rounded-lg bg-purple-600 text-white text-xs font-semibold"
+                  >
+                    Сохранить
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingGroup(false)}
+                    className="px-3 py-1.5 rounded-lg bg-gray-200 dark:bg-gray-800 text-xs"
+                  >
+                    Отмена
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h4 className="font-bold text-base truncate">{chatTitle}</h4>
+                {currentChat.description && (
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{currentChat.description}</p>
+                )}
+                {canManageGroup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGroupNameDraft(chatTitle);
+                      setGroupDescDraft(currentChat.description || '');
+                      setEditingGroup(true);
+                    }}
+                    className="mt-2 inline-flex items-center gap-1 text-xs text-purple-500 hover:underline"
+                  >
+                    <FiEdit2 className="w-3 h-3" /> Изменить название / описание
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Tabs inside Info Drawer */}
+          <div className="flex border-b border-gray-200 dark:border-gray-800 text-xs font-medium">
+            {[
+              { id: 'members', label: 'Участники', show: currentChat.type !== 'private' },
+              { id: 'media', label: `Медиа (${sharedMedia.length})`, show: true },
+              { id: 'files', label: `Файлы (${sharedFiles.length})`, show: true },
+              { id: 'pinned', label: `Закреп. (${pinnedList.length})`, show: currentChat.type !== 'channel' },
+            ]
+              .filter((t) => t.show)
+              .map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setInfoTab(t.id)}
+                  className={`flex-1 py-2.5 text-center border-b-2 transition-colors ${
+                    infoTab === t.id
+                      ? 'border-purple-500 text-purple-500'
+                      : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-200'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+          </div>
+
+          {/* Drawer Body */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            {infoTab === 'members' && currentChat.type !== 'private' && (
+              <>
+                {canManageGroup && (
+                  <div className="space-y-2 pb-3 border-b border-gray-200 dark:border-gray-800">
+                    <div className="relative">
+                      <FiUserPlus className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={addMemberQuery}
+                        onChange={(e) => setAddMemberQuery(e.target.value)}
+                        placeholder="Добавить участника по имени..."
+                        className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-gray-100 dark:bg-gray-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
+                      />
+                    </div>
+                    {addMemberResults.length > 0 && (
+                      <div className="rounded-xl border border-gray-200 dark:border-gray-700 divide-y divide-gray-100 dark:divide-gray-800 max-h-40 overflow-y-auto">
+                        {addMemberResults.map((u) => (
+                          <button
+                            key={u.user_id}
+                            type="button"
+                            onClick={() => handleAddMember(u.user_id)}
+                            className="w-full px-3 py-2 flex items-center justify-between text-xs hover:bg-purple-500/10"
+                          >
+                            <span className="truncate font-medium">
+                              {`${u.name || ''} ${u.lastname || ''}`.trim() || u.username}
+                            </span>
+                            <span className="text-purple-500 font-semibold">+ Добавить</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {participantsLoading ? (
+                  <p className="text-xs text-gray-400 text-center py-4">Загрузка участников...</p>
+                ) : (
+                  <div className="space-y-2">
+                    {participants.map((p) => {
+                      const pName = `${p.name || ''} ${p.lastname || ''}`.trim() || p.username || `ID ${p.user_id}`;
+                      const pOnline = onlineUsers[String(p.user_id)] === 'online' || Boolean(p.is_online);
+                      return (
+                        <div key={p.user_id} className="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800/60">
+                          <Link to={`/user_profile/${p.user_id}`} className="flex items-center gap-2.5 min-w-0">
+                            <div className="relative flex-shrink-0">
+                              {normalizeAssetUrl(p.avatar_url) ? (
+                                <img src={normalizeAssetUrl(p.avatar_url)} alt="" className="w-9 h-9 rounded-full object-cover" />
+                              ) : (
+                                <div className="w-9 h-9 rounded-full bg-purple-600 text-white text-xs font-bold flex items-center justify-center">
+                                  {pName[0]?.toUpperCase() || 'U'}
+                                </div>
+                              )}
+                              {pOnline && (
+                                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0f111a]" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold truncate">{pName}</p>
+                              <p className="text-[11px] text-gray-400 capitalize">{p.role || 'member'}</p>
+                            </div>
+                          </Link>
+                          {canManageGroup && String(p.user_id) !== String(currentUserId) && p.role !== 'owner' && (
+                            <div className="flex items-center gap-1">
+                              {myParticipantRole === 'owner' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleAdmin(p)}
+                                  title={p.role === 'admin' ? 'Снять админа' : 'Сделать админом'}
+                                  className="p-1.5 rounded-lg text-gray-400 hover:text-purple-500 hover:bg-purple-500/10"
+                                >
+                                  <FiShield className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleKickMember(p.user_id)}
+                                title="Удалить из чата"
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-500/10"
+                              >
+                                <FiTrash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+
+            {infoTab === 'media' && (
+              sharedMedia.length === 0 ? (
+                <div className="text-center py-8 text-xs text-gray-400">
+                  <FiImage className="w-7 h-7 mx-auto mb-2 opacity-50" />
+                  Общих фото и видео пока нет
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {sharedMedia.map((m, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setLightboxMedia({ url: normalizeAssetUrl(m.url), filename: m.filename })}
+                      className="aspect-square rounded-lg overflow-hidden bg-gray-800"
+                    >
+                      <img src={normalizeAssetUrl(m.url)} alt="" className="w-full h-full object-cover hover:scale-105 transition-transform" />
+                    </button>
+                  ))}
+                </div>
+              )
+            )}
+
+            {infoTab === 'files' && (
+              sharedFiles.length === 0 ? (
+                <div className="text-center py-8 text-xs text-gray-400">
+                  <FiFile className="w-7 h-7 mx-auto mb-2 opacity-50" />
+                  Файлов пока нет
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {sharedFiles.map((f, i) => (
+                    <a
+                      key={i}
+                      href={normalizeAssetUrl(f.url)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800/70 hover:bg-purple-500/10 text-xs"
+                    >
+                      <FiFile className="w-4 h-4 text-purple-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium truncate">{f.filename || 'Файл'}</p>
+                        <p className="text-[10px] text-gray-400">{formatFileSize(f.size)}</p>
+                      </div>
+                      <FiDownload className="w-3.5 h-3.5 text-gray-400" />
+                    </a>
+                  ))}
+                </div>
+              )
+            )}
+
+            {infoTab === 'pinned' && (
+              pinnedList.length === 0 ? (
+                <p className="text-center py-8 text-xs text-gray-400">Закреплённых сообщений нет</p>
+              ) : (
+                <div className="space-y-2">
+                  {pinnedList.map((pm) => (
+                    <div
+                      key={pm.id}
+                      onClick={() => scrollToMessage(pm.id)}
+                      className="p-3 rounded-xl bg-gray-100 dark:bg-gray-800/70 hover:bg-purple-500/10 cursor-pointer text-xs"
+                    >
+                      <p className="font-semibold text-purple-500 mb-0.5">{pm.name || pm.username}</p>
+                      <p className="line-clamp-3">{pm.content || '📎 Вложение'}</p>
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+          </div>
+
+          {/* Danger / Utility Actions */}
+          {currentChat.type !== 'channel' && (
+            <div className="p-3 border-t border-gray-200 dark:border-gray-800 space-y-1.5 text-xs">
+              {(currentChat.type === 'private' || canManageGroup) && (
+                <button
+                  type="button"
+                  onClick={handleClearHistory}
+                  className="w-full py-2 px-3 rounded-xl text-left text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 flex items-center gap-2 font-medium"
+                >
+                  <FiTrash2 className="w-4 h-4" /> Очистить историю сообщений
+                </button>
+              )}
+              {currentChat.type === 'group' && (
+                <button
+                  type="button"
+                  onClick={() => handleLeaveOrDeleteChat('leave')}
+                  className="w-full py-2 px-3 rounded-xl text-left text-red-500 hover:bg-red-500/10 flex items-center gap-2 font-medium"
+                >
+                  <FiLogOut className="w-4 h-4" /> Покинуть группу
+                </button>
+              )}
+              {(currentChat.type === 'private' || myParticipantRole === 'owner') && (
+                <button
+                  type="button"
+                  onClick={() => handleLeaveOrDeleteChat('delete')}
+                  className="w-full py-2 px-3 rounded-xl text-left text-red-500 hover:bg-red-500/10 flex items-center gap-2 font-medium"
+                >
+                  <FiTrash2 className="w-4 h-4" /> Удалить чат
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* FORWARD MODAL */}
+      {showForwardModal && (
+        <div
+          onClick={() => setShowForwardModal(false)}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <div className="px-5 py-4 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+              <h3 className="font-bold text-base">Переслать ({selectedIds.length})</h3>
+              <button type="button" onClick={() => setShowForwardModal(false)} className="text-gray-400 hover:text-white">
+                <FiX className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 border-b border-gray-200 dark:border-gray-800">
+              <input
+                type="text"
+                value={forwardSearch}
+                onChange={(e) => setForwardSearch(e.target.value)}
+                placeholder="Поиск чата..."
+                className="w-full px-3.5 py-2 text-sm rounded-xl bg-gray-100 dark:bg-gray-800 focus:outline-none focus:ring-1 focus:ring-purple-500"
+              />
+            </div>
+            <div className="max-h-72 overflow-y-auto divide-y divide-gray-100 dark:divide-gray-800">
+              {(chats || [])
+                .filter((c) => c.type !== 'channel')
+                .filter((c) => (c.name || '').toLowerCase().includes(forwardSearch.trim().toLowerCase()))
+                .map((c) => {
+                  const chosen = forwardTargetIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setForwardTargetIds((prev) =>
+                          prev.includes(c.id) ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                        )
+                      }
+                      className={`w-full px-4 py-3 flex items-center justify-between text-sm ${
+                        chosen ? 'bg-purple-600/15' : 'hover:bg-gray-50 dark:hover:bg-gray-800/70'
+                      }`}
+                    >
+                      <span className="font-medium truncate">{c.name || 'Чат'}</span>
+                      {chosen && <FiCheck className="w-4 h-4 text-purple-500" />}
+                    </button>
+                  );
+                })}
+            </div>
+            <div className="p-4 border-t border-gray-200 dark:border-gray-800 flex gap-2">
+              <button
+                type="button"
+                onClick={handleConfirmForward}
+                disabled={forwardTargetIds.length === 0}
+                className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white text-sm font-semibold"
+              >
+                Отправить ({forwardTargetIds.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowForwardModal(false)}
+                className="px-4 py-2.5 rounded-xl bg-gray-200 dark:bg-gray-800 text-sm"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* IMAGE LIGHTBOX */}
+      {lightboxMedia && (
+        <div
+          onClick={() => setLightboxMedia(null)}
+          className="fixed inset-0 z-50 bg-black/90 flex flex-col items-center justify-center p-4"
+        >
+          <div className="absolute top-4 right-4 flex items-center gap-2">
+            <a
+              href={lightboxMedia.url}
+              download={lightboxMedia.filename || 'image'}
+              onClick={(e) => e.stopPropagation()}
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+              title="Скачать"
+            >
+              <FiDownload className="w-5 h-5" />
+            </a>
+            <button
+              type="button"
+              onClick={() => setLightboxMedia(null)}
+              className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white"
+            >
+              <FiX className="w-5 h-5" />
+            </button>
+          </div>
+          <img
+            src={lightboxMedia.url}
+            alt={lightboxMedia.filename || ''}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] max-w-[92vw] object-contain rounded-xl shadow-2xl"
+          />
+        </div>
+      )}
+
+      {/* PDF PREVIEW MODAL */}
+      {pdfModal && (
+        <div
+          onClick={() => setPdfModal(null)}
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-4xl h-[85vh] bg-white dark:bg-gray-900 rounded-2xl overflow-hidden flex flex-col border border-gray-700"
+          >
+            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+              <span className="font-semibold text-sm truncate">{pdfModal.title}</span>
+              <button type="button" onClick={() => setPdfModal(null)} className="p-1 text-gray-400 hover:text-white">
+                <FiX className="w-5 h-5" />
+              </button>
+            </div>
+            <iframe src={pdfModal.url} title={pdfModal.title} className="flex-1 w-full bg-white" />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

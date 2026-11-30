@@ -11,8 +11,8 @@ class ChampionshipCreateRequest(BaseModel):
     description: Optional[str] = Field(None, description="Описание чемпионата")
     max_winners: int = Field(..., gt=0, le=10, description="Максимальное количество победителей")
     max_participants: int = Field(..., gt=0, description="Максимальное количество решений")
-    prize_amount: int = Field(..., gt=0, description="Общий призовой фонд в нанотонах")
-    prize_distribution: List[int] = Field(..., description="Распределение приза по местам")
+    prize_amount: int = Field(0, ge=0, description="Общий призовой фонд в нанотонах")
+    prize_distribution: List[int] = Field(default_factory=list, description="Распределение приза по местам")
     deadline: datetime = Field(..., description="Дедлайн чемпионата")
     file_ids: Optional[List[UUID]] = Field(None, description="ID файлов для прикрепления")
     organizer_project_id: Optional[UUID] = Field(None, description="ID проекта-организатора")
@@ -36,9 +36,10 @@ class ChampionshipUpdateRequest(BaseModel):
     """Запрос на обновление чемпионата"""
     title: Optional[str] = Field(None, min_length=1, max_length=500)
     description: Optional[str] = None
+    status: Optional[str] = None
     max_winners: Optional[int] = Field(None, gt=0, le=10)
     max_participants: Optional[int] = Field(None, gt=0)
-    prize_amount: Optional[int] = Field(None, gt=0)
+    prize_amount: Optional[int] = Field(None, ge=0)
     prize_distribution: Optional[List[int]] = None
     deadline: Optional[datetime] = None
     file_ids: Optional[List[UUID]] = None

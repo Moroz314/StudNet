@@ -1,6 +1,24 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { FaTasks, FaCode, FaGithub, FaPaperclip, FaTrash, FaPlus, FaExternalLinkAlt, FaCheck, FaFolder, FaFile, FaArrowLeft, FaSpinner } from 'react-icons/fa';
+import {
+  FaPlus,
+  FaPaperclip,
+  FaTrash,
+  FaEdit,
+  FaCheck,
+  FaSearch,
+  FaTable,
+  FaColumns,
+  FaPlay,
+  FaPause,
+  FaClock,
+  FaCheckSquare,
+  FaRegSquare,
+  FaDownload,
+  FaUserCheck,
+  FaExclamationCircle,
+} from 'react-icons/fa';
+import { FiX } from 'react-icons/fi';
 import TaskCard from './TaskCard';
 import {
   createTask,
@@ -10,110 +28,172 @@ import {
   fetchTask,
   fetchTaskComments,
   addTaskComment,
+  updateTaskComment,
   deleteTaskComment,
   clearTaskComments,
-  uploadProjectFile,
-  updateWorkspace,
-  fetchProject,
 } from '../../../store/slices/projects';
-import { githubAPI, formatApiError } from '../../../services/api';
+import { filesAPI, normalizeAssetUrl, formatApiError } from '../../../services/api';
 
-export const KanbanBoard = ({ tasks = [], workspaceId, projectId, workspace }) => {
+const COLUMNS = [
+  { id: 'idea', title: 'Идеи', dot: 'bg-blue-500', bg: 'bg-blue-500/5 border-blue-500/20' },
+  { id: 'todo', title: 'К выполнению', dot: 'bg-amber-500', bg: 'bg-amber-500/5 border-amber-500/20' },
+  { id: 'in_progress', title: 'В работе', dot: 'bg-purple-500', bg: 'bg-purple-500/5 border-purple-500/20' },
+  { id: 'review', title: 'На проверке', dot: 'bg-orange-500', bg: 'bg-orange-500/5 border-orange-500/20' },
+  { id: 'done', title: 'Готово', dot: 'bg-emerald-500', bg: 'bg-emerald-500/5 border-emerald-500/20' },
+  { id: 'cancelled', title: 'Отменено', dot: 'bg-red-500', bg: 'bg-red-500/5 border-red-500/20' },
+];
+
+const PRIORITY_LABELS = {
+  low: 'Низкий',
+  medium: 'Средний',
+  high: 'Высокий',
+  urgent: 'Срочный',
+};
+
+function toLocalDatetimeInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants = [] }) => {
   const dispatch = useDispatch();
   const { currentTask, taskComments, taskCommentsLoading } = useSelector((state) => state.projects);
   const { profile } = useSelector((state) => state.profile);
-  const [activeTab, setActiveTab] = useState('kanban');
+  const myUserId = profile?.user_id || profile?.id;
 
-  // Локальное состояние для создания/редактирования задач
-  const [isCreating, setIsCreating] = useState(false);
+  const [viewMode, setViewMode] = useState('kanban'); // kanban | table
+  const [search, setSearch] = useState('');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [assigneeFilter, setAssigneeFilter] = useState('all');
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [showCancelledCol, setShowCancelledCol] = useState(false);
+
+  // Drag-and-drop state
+  const [draggingTaskId, setDraggingTaskId] = useState(null);
+  const [dragOverCol, setDragOverCol] = useState(null);
+
+  // Create / Edit modal state
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [savingTask, setSavingTask] = useState(false);
+  const [formError, setFormError] = useState('');
   const [formData, setFormData] = useState({
     id: null,
     title: '',
     description: '',
-    task_type: 'task', // Идеи создаются только в DeadlineCalendar
+    task_type: 'task',
     priority: 'medium',
-    status: 'todo', // Идеи создаются только в DeadlineCalendar
+    status: 'todo',
     deadline: '',
     estimated_hours: '',
+    actual_hours: '',
+    assignees: [],
+    tagsText: '',
+    checklist: [],
   });
+  const [newSubtaskInput, setNewSubtaskInput] = useState('');
 
-  // Модалка просмотра задачи
-  const [isViewModalOpen, setIsViewModalOpen] = useState(false);
-  const [selectedTask, setSelectedTask] = useState(null);
-
-  // Комментарии к задаче
+  // Detail modal state
+  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const [detailNewCheckItem, setDetailNewCheckItem] = useState('');
   const [commentText, setCommentText] = useState('');
+  const [editingCommentId, setEditingCommentId] = useState(null);
+  const [editingCommentText, setEditingCommentText] = useState('');
   const [sendingComment, setSendingComment] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState([]);
-  const [commentUploadLoading, setCommentUploadLoading] = useState(false);
+  const [uploadingAttachment, setUploadingAttachment] = useState(false);
 
-  // Репозитории GitHub (из workspace.github_links)
-  const normalizeGithubLink = (item, idx) => {
-    if (typeof item === 'string') {
-      const parts = item.replace(/\/$/, '').split('/');
-      const name = parts[parts.length - 1] || 'repo';
-      const owner = parts[parts.length - 2] || '';
-      return { id: `gh-${idx}`, url: item, name, owner, addedAt: new Date().toISOString() };
+  // Live Task Timer
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerSeconds, setTimerSeconds] = useState(0);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    if (timerRunning) {
+      timerRef.current = setInterval(() => setTimerSeconds((s) => s + 1), 1000);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
     }
-    const link = item?.link ?? item?.url ?? '';
-    const parts = link.replace(/\/$/, '').split('/');
-    const name = item?.name ?? parts[parts.length - 1] ?? 'repo';
-    const owner = parts[parts.length - 2] ?? '';
-    return { id: `gh-${idx}`, url: link, name, owner, addedAt: new Date().toISOString() };
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [timerRunning]);
+
+  const participantsMap = useMemo(() => {
+    const map = {};
+    (participants || []).forEach((p) => {
+      if (p?.user_id != null) map[p.user_id] = p;
+    });
+    return map;
+  }, [participants]);
+
+  const getParticipantName = (uid) => {
+    const p = participantsMap[uid];
+    if (!p) return `Участник #${uid}`;
+    return [p.name, p.lastname].filter(Boolean).join(' ') || p.username || `ID ${uid}`;
   };
-  const repositories = useMemo(() => {
-    const links = workspace?.github_links || [];
-    return links.map((item, idx) => normalizeGithubLink(item, idx)).filter((r) => r.url);
-  }, [workspace?.github_links]);
 
-  const [isAddingRepo, setIsAddingRepo] = useState(false);
-  const [repoUrl, setRepoUrl] = useState('');
-  const [repoError, setRepoError] = useState('');
-  
-  // Просмотр содержимого репозитория
-  const [selectedRepo, setSelectedRepo] = useState(null);
-  const [repoContents, setRepoContents] = useState([]);
-  const [currentPath, setCurrentPath] = useState('');
-  const [loadingContents, setLoadingContents] = useState(false);
-  const [contentsError, setContentsError] = useState('');
-  const [viewingFile, setViewingFile] = useState(null);
-  const [fileContent, setFileContent] = useState('');
-  const [loadingFile, setLoadingFile] = useState(false);
+  // Filtered tasks
+  const filteredTasks = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return (tasks || []).filter((t) => {
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) return false;
+      if (assigneeFilter === 'me' && !(t.assignees || []).includes(myUserId)) return false;
+      if (assigneeFilter !== 'all' && assigneeFilter !== 'me' && !(t.assignees || []).includes(Number(assigneeFilter)))
+        return false;
+      if (onlyOverdue) {
+        const closed = t.status === 'done' || t.status === 'cancelled';
+        const over = !closed && (t.is_overdue || (t.deadline && new Date(t.deadline) < new Date()));
+        if (!over) return false;
+      }
+      if (q) {
+        const hit =
+          (t.title || '').toLowerCase().includes(q) ||
+          (t.description || '').toLowerCase().includes(q) ||
+          (t.tags || []).some((tg) => tg.toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [tasks, search, priorityFilter, assigneeFilter, onlyOverdue, myUserId]);
 
-  const resetForm = () => {
+  const visibleColumns = useMemo(
+    () => (showCancelledCol ? COLUMNS : COLUMNS.filter((c) => c.id !== 'cancelled')),
+    [showCancelledCol]
+  );
+
+  const selectedTask = useMemo(() => {
+    if (!selectedTaskId) return null;
+    if (currentTask && String(currentTask.id) === String(selectedTaskId)) return currentTask;
+    return tasks.find((t) => String(t.id) === String(selectedTaskId)) || null;
+  }, [selectedTaskId, currentTask, tasks]);
+
+  // Open create form
+  const openCreateModal = (defaultStatus = 'todo') => {
+    setFormError('');
+    setNewSubtaskInput('');
     setFormData({
       id: null,
       title: '',
       description: '',
-      task_type: 'task', // Идеи создаются только в DeadlineCalendar
+      task_type: defaultStatus === 'idea' ? 'idea' : 'task',
       priority: 'medium',
-      status: 'todo', // Идеи создаются только в DeadlineCalendar
+      status: defaultStatus,
       deadline: '',
       estimated_hours: '',
+      actual_hours: '',
+      assignees: [],
+      tagsText: '',
+      checklist: [],
     });
-    setIsCreating(false);
+    setIsFormOpen(true);
   };
 
-  const handleOpenTask = async (task) => {
-    setSelectedTask(task);
-    setIsViewModalOpen(true);
-    setCommentText('');
-    setAttachedFiles([]);
-    dispatch(clearTaskComments());
-
-    if (projectId && workspaceId && task?.id) {
-      try {
-        await dispatch(fetchTask({ projectId, workspaceId, taskId: task.id }));
-        await dispatch(
-          fetchTaskComments({ projectId, workspaceId, taskId: task.id, limit: 50, offset: 0 })
-        );
-      } catch (e) {
-        console.error('Failed to fetch task details/comments', e);
-      }
-    }
-  };
-
-  const handleEditTask = (task) => {
+  const openEditModal = (task) => {
+    setFormError('');
+    setNewSubtaskInput('');
     setFormData({
       id: task.id,
       title: task.title || '',
@@ -121,274 +201,31 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, workspace }) =
       task_type: task.task_type || 'task',
       priority: task.priority || 'medium',
       status: task.status || 'todo',
-      deadline: task.deadline ? task.deadline.slice(0, 16) : '',
+      deadline: toLocalDatetimeInput(task.deadline),
       estimated_hours: task.estimated_hours ?? '',
+      actual_hours: task.actual_hours ?? '',
+      assignees: Array.isArray(task.assignees) ? [...task.assignees] : [],
+      tagsText: Array.isArray(task.tags) ? task.tags.join(', ') : '',
+      checklist: Array.isArray(task.checklist) ? task.checklist.map((c) => ({ ...c })) : [],
     });
-    setIsCreating(true);
-    setIsViewModalOpen(false);
+    setIsFormOpen(true);
   };
 
-  const handleDeleteTask = async (task) => {
-    if (!projectId || !workspaceId || !task?.id) return;
-    if (!window.confirm('Удалить задачу?')) return;
-    try {
-      await dispatch(deleteTask({ projectId, workspaceId, taskId: task.id })).unwrap();
-      dispatch(fetchTasks({ projectId, workspaceId, params: {} }));
-    } catch (e) {
-      console.error('Failed to delete task', e);
-    }
-  };
-
-  const handleAddComment = async () => {
-    if (!projectId || !workspaceId || !selectedTask?.id) return;
-    if (!commentText.trim() && attachedFiles.length === 0) return;
-
-    const commentData = {
-      content: commentText.trim() || ' ',
-      file_ids: attachedFiles.map((f) => f.id),
-    };
-
-    try {
-      setSendingComment(true);
-      await dispatch(
-        addTaskComment({
-          projectId,
-          workspaceId,
-          taskId: selectedTask.id,
-          commentData,
-        })
-      ).unwrap();
-      setCommentText('');
-      setAttachedFiles([]);
-    } catch (e) {
-      console.error('Failed to add comment', e);
-    } finally {
-      setSendingComment(false);
-    }
-  };
-
-  const handleDeleteComment = async (commentId) => {
-    if (!projectId || !workspaceId || !commentId) return;
-    if (!window.confirm('Удалить комментарий?')) return;
-    try {
-      await dispatch(
-        deleteTaskComment({ projectId, workspaceId, commentId })
-      ).unwrap();
-    } catch (e) {
-      console.error('Failed to delete comment', e);
-    }
-  };
-
-  const handleAttachFile = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file || !projectId || !workspaceId) return;
-
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('workspace_id', workspaceId);
-
-    try {
-      setCommentUploadLoading(true);
-      const result = await dispatch(
-        uploadProjectFile({ projectId, workspaceId, formData })
-      ).unwrap();
-      if (result?.file) {
-        setAttachedFiles((prev) => [...prev, result.file]);
-      }
-      e.target.value = '';
-    } catch (err) {
-      console.error('Ошибка загрузки файла для комментария', err);
-    } finally {
-      setCommentUploadLoading(false);
-    }
-  };
-
-  // Проверка подключения GitHub
-  const isGitHubConnected = useMemo(() => {
-    return profile?.github_access_token ? true : false;
-  }, [profile]);
-
-  // Сохранение репозиториев в workspace (API: github_links = string[])
-  const saveGithubLinks = async (repos) => {
-    if (!workspaceId || !workspace) return;
-    const github_links = repos.map((r) => r.url);
-    try {
-      console.log(workspaceId, projectId, 'wergewrg')
-      await dispatch(
-        updateWorkspace({ projectId, workspaceId, workspaceData: { github_links } })
-      ).unwrap();
-      if (projectId) dispatch(fetchProject(projectId));
-    } catch (e) {
-      console.error('Ошибка сохранения репозиториев:', e);
-    }
-  };
-
-  // Валидация URL репозитория GitHub
-  const validateGitHubUrl = (url) => {
-    if (!url.trim()) {
-      return { valid: false, error: 'Введите URL репозитория' };
-    }
-  
-    // Проверяем формат GitHub URL
-    const githubUrlPattern = /^https?:\/\/(www\.)?github\.com\/[\w\-\.]+\/[\w\-\.]+(\/)?$/;
-    if (!githubUrlPattern.test(url.trim())) {
-      return { valid: false, error: 'Введите корректный URL репозитория GitHub (например: https://github.com/username/repo)' };
-    }
-    
-    return { valid: true, error: '' };
-  };
-
-  // Добавление репозитория
-  const handleAddRepository = async () => {
-    setRepoError('');
-    const validation = validateGitHubUrl(repoUrl);
-    
-    if (!validation.valid) {
-      setRepoError(validation.error);
-      return;
-    }
-
-    const cleanUrl = repoUrl.trim().replace(/\/$/, ''); // Убираем trailing slash
-    
-    // Проверяем, не добавлен ли уже этот репозиторий
-    if (repositories.some((repo) => repo.url === cleanUrl)) {
-      setRepoError('Этот репозиторий уже добавлен');
-      return;
-    }
-
-    const urlParts = cleanUrl.split('/');
-    const repoName = urlParts[urlParts.length - 1];
-    const owner = urlParts[urlParts.length - 2];
-    const newRepo = { id: `gh-${Date.now()}`, url: cleanUrl, name: repoName, owner, addedAt: new Date().toISOString() };
-    const updatedRepos = [...repositories, newRepo];
-    await saveGithubLinks(updatedRepos);
-    setRepoUrl('');
-    setIsAddingRepo(false);
-  };
-
-  // Удаление репозитория
-  const handleRemoveRepository = async (repoId) => {
-    if (!window.confirm('Удалить репозиторий из списка?')) return;
-    const updatedRepos = repositories.filter((repo) => repo.id !== repoId);
-    await saveGithubLinks(updatedRepos);
-    if (selectedRepo?.id === repoId) {
-      setSelectedRepo(null);
-      setRepoContents([]);
-      setCurrentPath('');
-    }
-  };
-
-  // Открыть репозиторий для просмотра
-  const handleOpenRepository = async (repo) => {
-    if (!isGitHubConnected || !profile?.github_access_token) {
-      setContentsError('GitHub не подключен');
-      return;
-    }
-
-    setSelectedRepo(repo);
-    setCurrentPath('');
-    setContentsError('');
-    setLoadingContents(true);
-    setViewingFile(null);
-    setFileContent('');
-
-    try {
-      const contents = await githubAPI.getRepositoryContents(
-        repo.owner,
-        repo.name,
-        '',
-        profile.github_access_token
-      );
-      setRepoContents(Array.isArray(contents) ? contents : [contents]);
-    } catch (error) {
-      console.error('Ошибка загрузки содержимого репозитория:', error);
-      setContentsError('Не удалось загрузить содержимое репозитория. Проверьте доступ к репозиторию.');
-    } finally {
-      setLoadingContents(false);
-    }
-  };
-
-  // Перейти в папку
-  const handleNavigateToFolder = async (path) => {
-    if (!selectedRepo || !profile?.github_access_token) return;
-
-    setLoadingContents(true);
-    setContentsError('');
-    setViewingFile(null);
-    setFileContent('');
-
-    try {
-      const contents = await githubAPI.getRepositoryContents(
-        selectedRepo.owner,
-        selectedRepo.name,
-        path,
-        profile.github_access_token
-      );
-      setRepoContents(Array.isArray(contents) ? contents : [contents]);
-      setCurrentPath(path);
-    } catch (error) {
-      console.error('Ошибка загрузки содержимого папки:', error);
-      setContentsError('Не удалось загрузить содержимое папки.');
-    } finally {
-      setLoadingContents(false);
-    }
-  };
-
-  // Просмотр файла
-  const handleViewFile = async (file) => {
-    if (!selectedRepo || !profile?.github_access_token) return;
-
-    setLoadingFile(true);
-    setViewingFile(file);
-    setFileContent('');
-    setContentsError('');
-
-    try {
-      const fileData = await githubAPI.getFileContent(
-        selectedRepo.owner,
-        selectedRepo.name,
-        file.path,
-        profile.github_access_token
-      );
-      setFileContent(fileData.decodedContent || '');
-    } catch (error) {
-      console.error('Ошибка загрузки файла:', error);
-      setContentsError('Не удалось загрузить содержимое файла.');
-      setFileContent('');
-    } finally {
-      setLoadingFile(false);
-    }
-  };
-
-  // Назад в родительскую папку
-  const handleGoBack = () => {
-    if (!currentPath || !selectedRepo || !profile?.github_access_token) {
-      // Возвращаемся к корню
-      handleOpenRepository(selectedRepo);
-      return;
-    }
-
-    const parentPath = currentPath.split('/').slice(0, -1).join('/');
-    handleNavigateToFolder(parentPath);
-  };
-
-  // Определение типа файла для иконки
-  const getFileIcon = (item) => {
-    if (item.type === 'dir') {
-      return <FaFolder className="text-blue-400" />;
-    }
-    return <FaFile className="text-gray-400" />;
-  };
-
-  // Определение расширения файла для подсветки синтаксиса
-  const getFileExtension = (filename) => {
-    const parts = filename.split('.');
-    return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : '';
-  };
-
-  const handleSubmit = async (e) => {
+  const handleSaveTask = async (e) => {
     e.preventDefault();
-    if (!projectId || !workspaceId || !formData.title.trim()) return;
+    if (!formData.title.trim() || savingTask) return;
+    if (formData.task_type === 'urgent_task' && !formData.deadline) {
+      setFormError('Для срочной задачи обязательно укажите дедлайн');
+      return;
+    }
+
+    setSavingTask(true);
+    setFormError('');
+
+    const tags = formData.tagsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
 
     const payload = {
       title: formData.title.trim(),
@@ -397,165 +234,519 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, workspace }) =
       priority: formData.priority,
       status: formData.status,
       deadline: formData.deadline ? new Date(formData.deadline).toISOString() : null,
-      estimated_hours:
-        formData.estimated_hours !== ''
-          ? Number(formData.estimated_hours)
-          : null,
+      estimated_hours: formData.estimated_hours !== '' ? Number(formData.estimated_hours) : null,
+      assignees: formData.assignees,
+      tags,
+      checklist: formData.checklist,
     };
+    if (formData.id && formData.actual_hours !== '') {
+      payload.actual_hours = Number(formData.actual_hours);
+    }
 
     try {
       if (formData.id) {
         await dispatch(
-          updateTask({
-            projectId,
-            workspaceId,
-            taskId: formData.id,
-            taskData: payload,
-          })
+          updateTask({ projectId, workspaceId, taskId: formData.id, taskData: payload })
         ).unwrap();
       } else {
-        await dispatch(
-          createTask({
-            projectId,
-            workspaceId,
-            taskData: payload,
-          })
-        ).unwrap();
+        await dispatch(createTask({ projectId, workspaceId, taskData: payload })).unwrap();
       }
-      await dispatch(fetchTasks({ projectId, workspaceId, params: {} }));
-      resetForm();
-    } catch (e) {
-      console.error('Failed to save task', e);
-      alert(formatApiError(e, 'Не удалось сохранить задачу'));
+      dispatch(fetchTasks({ projectId, workspaceId, params: {} }));
+      setIsFormOpen(false);
+    } catch (err) {
+      setFormError(formatApiError(err));
+    } finally {
+      setSavingTask(false);
     }
   };
 
-  // Группируем задачи по статусу в соответствии с backend enum TaskStatus
-  const columns = useMemo(
-    () => [
-      {
-        id: 'idea',
-        title: 'Идеи',
-        tasks: tasks.filter((t) => t.status === 'idea'),
-      },
-      {
-        id: 'todo',
-        title: 'К выполнению',
-        tasks: tasks.filter((t) => t.status === 'todo'),
-      },
-      {
-        id: 'in_progress',
-        title: 'В работе',
-        tasks: tasks.filter((t) => t.status === 'in_progress'),
-      },
-      {
-        id: 'review',
-        title: 'На проверке',
-        tasks: tasks.filter((t) => t.status === 'review'),
-      },
-      {
-        id: 'done',
-        title: 'Выполнено',
-        tasks: tasks.filter((t) => t.status === 'done'),
-      },
-      {
-        id: 'cancelled',
-        title: 'Отменено',
-        tasks: tasks.filter((t) => t.status === 'cancelled'),
-      },
-    ],
-    [tasks]
-  );
+  const handleDeleteTask = async (task) => {
+    if (!task?.id || !window.confirm(`Удалить задачу «${task.title}»?`)) return;
+    try {
+      await dispatch(deleteTask({ projectId, workspaceId, taskId: task.id })).unwrap();
+      if (String(selectedTaskId) === String(task.id)) {
+        setSelectedTaskId(null);
+      }
+    } catch (err) {
+      console.error('Delete task failed:', err);
+    }
+  };
 
-  // Вкладки
-  const tabs = [
-    { id: 'kanban', name: 'Доска задач', icon: FaTasks },
-    { id: 'code', name: 'Код', icon: FaCode },
-  ];
+  // Drag & Drop handlers
+  const handleDropOnColumn = async (e, targetStatus) => {
+    e.preventDefault();
+    setDragOverCol(null);
+    const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
+    setDraggingTaskId(null);
+    if (!taskId) return;
+    const task = tasks.find((t) => String(t.id) === String(taskId));
+    if (!task || task.status === targetStatus) return;
+
+    try {
+      await dispatch(
+        updateTask({
+          projectId,
+          workspaceId,
+          taskId: task.id,
+          taskData: { status: targetStatus },
+        })
+      ).unwrap();
+    } catch (err) {
+      console.error('Move task failed:', err);
+    }
+  };
+
+  // Open Detail Modal
+  const handleOpenTaskDetail = async (task) => {
+    setSelectedTaskId(task.id);
+    setCommentText('');
+    setAttachedFiles([]);
+    setEditingCommentId(null);
+    setTimerRunning(false);
+    setTimerSeconds(0);
+    dispatch(clearTaskComments());
+    try {
+      await dispatch(fetchTask({ projectId, workspaceId, taskId: task.id }));
+      await dispatch(fetchTaskComments({ projectId, workspaceId, taskId: task.id, limit: 50, offset: 0 }));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Live Checklist toggle/add/delete in Detail view
+  const handleUpdateChecklist = async (nextChecklist) => {
+    if (!selectedTask) return;
+    try {
+      await dispatch(
+        updateTask({
+          projectId,
+          workspaceId,
+          taskId: selectedTask.id,
+          taskData: { checklist: nextChecklist },
+        })
+      ).unwrap();
+    } catch (err) {
+      console.error('Checklist update failed:', err);
+    }
+  };
+
+  const handleLogTimer = async () => {
+    if (!selectedTask || timerSeconds < 60) return;
+    const addHours = Math.max(1, Math.round(timerSeconds / 3600));
+    const nextHours = (selectedTask.actual_hours || 0) + addHours;
+    setTimerRunning(false);
+    setTimerSeconds(0);
+    try {
+      await dispatch(
+        updateTask({
+          projectId,
+          workspaceId,
+          taskId: selectedTask.id,
+          taskData: { actual_hours: nextHours },
+        })
+      ).unwrap();
+    } catch (err) {
+      console.error('Log hours failed:', err);
+    }
+  };
+
+  // Comment attachments (FIXED: uploads as task_attachment!)
+  const handleCommentFileUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length) return;
+    setUploadingAttachment(true);
+    try {
+      for (const file of files) {
+        const { data } = await filesAPI.uploadFile(file, 'task_attachment');
+        if (data?.file_id) {
+          setAttachedFiles((prev) => [
+            ...prev,
+            { id: data.file_id, name: data.original_filename || file.name },
+          ]);
+        }
+      }
+    } catch (err) {
+      console.error('Attachment upload failed:', err);
+    } finally {
+      setUploadingAttachment(false);
+    }
+  };
+
+  const handleSendComment = async (e) => {
+    e.preventDefault();
+    if (!selectedTask || (!commentText.trim() && attachedFiles.length === 0) || sendingComment) return;
+    setSendingComment(true);
+    try {
+      await dispatch(
+        addTaskComment({
+          projectId,
+          workspaceId,
+          taskId: selectedTask.id,
+          commentData: {
+            content: commentText.trim() || '📎 Вложение',
+            file_ids: attachedFiles.map((f) => f.id),
+          },
+        })
+      ).unwrap();
+      setCommentText('');
+      setAttachedFiles([]);
+      dispatch(fetchTasks({ projectId, workspaceId, params: {} }));
+    } catch (err) {
+      console.error('Add comment failed:', err);
+    } finally {
+      setSendingComment(false);
+    }
+  };
+
+  const handleSaveCommentEdit = async (commentId) => {
+    if (!editingCommentText.trim()) return;
+    try {
+      await dispatch(
+        updateTaskComment({
+          projectId,
+          workspaceId,
+          commentId,
+          commentData: { content: editingCommentText.trim() },
+        })
+      ).unwrap();
+      setEditingCommentId(null);
+      setEditingCommentText('');
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleDeleteComment = async (commentId) => {
+    if (!window.confirm('Удалить комментарий?')) return;
+    try {
+      await dispatch(deleteTaskComment({ projectId, workspaceId, commentId })).unwrap();
+      dispatch(fetchTasks({ projectId, workspaceId, params: {} }));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const formatTimer = (sec) => {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   return (
-    <div className="bg-gray-900/80 rounded-2xl p-6">
-      {/* Заголовок и вкладки */}
-      <div className="mb-6">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-xl font-bold text-white">Управление задачами</h3>
-          <button
-            onClick={() => {
-              if (isCreating) {
-                resetForm();
-              } else {
-                setIsCreating(true);
-              }
-            }}
-            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm"
+    <div className="space-y-4">
+      {/* Toolbar: Search, Filters, View Switcher, Create Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 rounded-2xl p-3">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
+          <div className="relative flex-1 min-w-[180px] max-w-xs">
+            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Поиск задач или #тегов..."
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none focus:border-purple-500"
+            />
+          </div>
+
+          <select
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-800 dark:text-gray-200 outline-none"
           >
-            {isCreating ? 'Отменить' : 'Новая задача'}
+            <option value="all">Все приоритеты</option>
+            <option value="urgent">Срочный</option>
+            <option value="high">Высокий</option>
+            <option value="medium">Средний</option>
+            <option value="low">Низкий</option>
+          </select>
+
+          <select
+            value={assigneeFilter}
+            onChange={(e) => setAssigneeFilter(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-800 dark:text-gray-200 outline-none"
+          >
+            <option value="all">Все исполнители</option>
+            {myUserId && <option value="me">Только мои</option>}
+            {participants.map((p) => (
+              <option key={p.user_id} value={p.user_id}>
+                {[p.name, p.lastname].filter(Boolean).join(' ') || p.username}
+              </option>
+            ))}
+          </select>
+
+          <button
+            onClick={() => setOnlyOverdue((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1 transition-colors ${
+              onlyOverdue
+                ? 'bg-red-500/15 border-red-500/40 text-red-500'
+                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+            }`}
+          >
+            <FaExclamationCircle size={11} /> Просроченные
+          </button>
+
+          <button
+            onClick={() => setShowCancelledCol((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+              showCancelledCol
+                ? 'bg-purple-500/15 border-purple-500/40 text-purple-600 dark:text-purple-300'
+                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500'
+            }`}
+          >
+            {showCancelledCol ? 'Скрыть отменённые' : 'Показать отменённые'}
           </button>
         </div>
 
-        {/* Форма создания/редактирования задачи */}
-        {isCreating && (
-          <form
-            onSubmit={handleSubmit}
-            className="mb-6 bg-gray-800/70 rounded-xl p-4 border border-gray-700 space-y-3"
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-xl p-0.5">
+            <button
+              onClick={() => setViewMode('kanban')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                viewMode === 'kanban'
+                  ? 'bg-white dark:bg-purple-600 text-purple-600 dark:text-white shadow-sm'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              <FaColumns size={12} /> Канбан
+            </button>
+            <button
+              onClick={() => setViewMode('table')}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                viewMode === 'table'
+                  ? 'bg-white dark:bg-purple-600 text-purple-600 dark:text-white shadow-sm'
+                  : 'text-gray-500 dark:text-gray-400'
+              }`}
+            >
+              <FaTable size={12} /> Таблица
+            </button>
+          </div>
+
+          <button
+            onClick={() => openCreateModal('todo')}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold shadow-sm"
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs text-gray-400 mb-1">
-                  Заголовок
-                </label>
-                <input
-                  type="text"
-                  value={formData.title}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      title: e.target.value,
-                    }))
-                  }
-                  className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white focus:outline-none focus:border-purple-500"
-                  placeholder="Что нужно сделать?"
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-xs text-gray-400 mb-1">
-                    Тип
-                  </label>
-                  {formData.task_type === 'idea' ? (
-                    <div className="w-full px-2 py-2 bg-gray-900/50 border border-gray-700 rounded-lg text-xs text-gray-400 cursor-not-allowed">
-                      Идея (редактируется в календаре)
+            <FaPlus size={11} /> Новая задача
+          </button>
+        </div>
+      </div>
+
+      {/* KANBAN BOARD VIEW */}
+      {viewMode === 'kanban' ? (
+        <div className="flex gap-4 overflow-x-auto pb-4 items-start">
+          {visibleColumns.map((col) => {
+            const colTasks = filteredTasks.filter((t) => t.status === col.id);
+            const isOver = dragOverCol === col.id;
+            return (
+              <div
+                key={col.id}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverCol(col.id);
+                }}
+                onDragLeave={() => setDragOverCol((cur) => (cur === col.id ? null : cur))}
+                onDrop={(e) => handleDropOnColumn(e, col.id)}
+                className={`w-[290px] sm:w-[305px] shrink-0 rounded-2xl border p-3 transition-all ${
+                  isOver
+                    ? 'border-purple-500 bg-purple-500/10 ring-2 ring-purple-500/30'
+                    : `bg-gray-50/90 dark:bg-[#0f1322] border-gray-200 dark:border-gray-800`
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3 px-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${col.dot}`} />
+                    <h4 className="font-bold text-xs uppercase tracking-wide text-gray-800 dark:text-gray-200">
+                      {col.title}
+                    </h4>
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-200/80 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
+                      {colTasks.length}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => openCreateModal(col.id)}
+                    className="p-1 rounded-lg text-gray-400 hover:text-purple-500 hover:bg-gray-200/60 dark:hover:bg-gray-800"
+                    title={`Добавить задачу в «${col.title}»`}
+                  >
+                    <FaPlus size={11} />
+                  </button>
+                </div>
+
+                <div className="space-y-2.5 min-h-[140px]">
+                  {colTasks.map((task) => (
+                    <TaskCard
+                      key={task.id}
+                      task={task}
+                      participantsMap={participantsMap}
+                      onDragStart={(t) => setDraggingTaskId(t.id)}
+                      onClick={() => handleOpenTaskDetail(task)}
+                      onEdit={() => openEditModal(task)}
+                      onDelete={() => handleDeleteTask(task)}
+                    />
+                  ))}
+                  {colTasks.length === 0 && (
+                    <div className="py-8 text-center text-xs text-gray-400 dark:text-gray-600 border border-dashed border-gray-300 dark:border-gray-800 rounded-xl">
+                      Перетащите задачу сюда
                     </div>
-                  ) : (
-                    <select
-                      value={formData.task_type}
-                      onChange={(e) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          task_type: e.target.value,
-                        }))
-                      }
-                      className="w-full px-2 py-2 bg-gray-900 border border-gray-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
-                    >
-                      <option value="task">Задача</option>
-                      <option value="urgent_task">Срочная задача</option>
-                    </select>
                   )}
                 </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* TABLE VIEW */
+        <div className="rounded-2xl overflow-hidden bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#111524] text-xs uppercase text-gray-500">
+                  <th className="py-3 px-4">Задача</th>
+                  <th className="py-3 px-4">Статус</th>
+                  <th className="py-3 px-4">Приоритет</th>
+                  <th className="py-3 px-4">Исполнители</th>
+                  <th className="py-3 px-4">Дедлайн</th>
+                  <th className="py-3 px-4">Часы</th>
+                  <th className="py-3 px-4 text-right">Действия</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {filteredTasks.map((t) => (
+                  <tr
+                    key={t.id}
+                    onClick={() => handleOpenTaskDetail(t)}
+                    className="hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
+                  >
+                    <td className="py-3 px-4 font-medium text-gray-900 dark:text-white max-w-xs truncate">
+                      {t.title}
+                    </td>
+                    <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
+                      <select
+                        value={t.status}
+                        onChange={(e) =>
+                          dispatch(
+                            updateTask({
+                              projectId,
+                              workspaceId,
+                              taskId: t.id,
+                              taskData: { status: e.target.value },
+                            })
+                          )
+                        }
+                        className="text-xs px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 outline-none"
+                      >
+                        {COLUMNS.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="py-3 px-4 text-xs">{PRIORITY_LABELS[t.priority] || t.priority}</td>
+                    <td className="py-3 px-4 text-xs text-gray-500">
+                      {(t.assignees || []).length > 0
+                        ? t.assignees.map((id) => getParticipantName(id)).join(', ')
+                        : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-mono text-gray-500">
+                      {t.deadline ? new Date(t.deadline).toLocaleDateString('ru-RU') : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-mono text-gray-500">
+                      {t.actual_hours || 0}/{t.estimated_hours || 0}ч
+                    </td>
+                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={() => openEditModal(t)}
+                        className="p-1.5 text-gray-400 hover:text-purple-500"
+                      >
+                        <FaEdit size={13} />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteTask(t)}
+                        className="p-1.5 text-gray-400 hover:text-red-500 ml-1"
+                      >
+                        <FaTrash size={12} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {filteredTasks.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-gray-500 text-sm">
+                      Задач по выбранным фильтрам не найдено
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* CREATE / EDIT TASK MODAL */}
+      {isFormOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+                {formData.id ? 'Редактировать задачу' : 'Новая задача'}
+              </h3>
+              <button onClick={() => setIsFormOpen(false)} className="text-gray-400 hover:text-gray-600">
+                <FiX size={20} />
+              </button>
+            </div>
+
+            {formError && (
+              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+                {formError}
+              </div>
+            )}
+
+            <form onSubmit={handleSaveTask} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Название *</label>
+                <input
+                  required
+                  value={formData.title}
+                  onChange={(e) => setFormData((p) => ({ ...p, title: e.target.value }))}
+                  placeholder="Например: Сверстать адаптивный профиль"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Описание</label>
+                <textarea
+                  rows={3}
+                  value={formData.description}
+                  onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+                  placeholder="Подробности, критерии готовности..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">
-                    Приоритет
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Статус</label>
+                  <select
+                    value={formData.status}
+                    onChange={(e) => setFormData((p) => ({ ...p, status: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  >
+                    {COLUMNS.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Приоритет</label>
                   <select
                     value={formData.priority}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        priority: e.target.value,
-                      }))
-                    }
-                    className="w-full px-2 py-2 bg-gray-900 border border-gray-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
+                    onChange={(e) => setFormData((p) => ({ ...p, priority: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
                   >
                     <option value="low">Низкий</option>
                     <option value="medium">Средний</option>
@@ -563,747 +754,511 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, workspace }) =
                     <option value="urgent">Срочный</option>
                   </select>
                 </div>
+
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">
-                    Статус
-                  </label>
-                  {formData.status === 'idea' ? (
-                    <div className="w-full px-2 py-2 bg-gray-900/50 border border-gray-700 rounded-lg text-xs text-gray-400 cursor-not-allowed">
-                      Идея (редактируется в календаре)
-                    </div>
-                  ) : (
-                    <select
-                      value={formData.status}
-                      onChange={(e) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          status: e.target.value,
-                        }))
-                      }
-                      className="w-full px-2 py-2 bg-gray-900 border border-gray-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
-                    >
-                      <option value="todo">К выполнению</option>
-                      <option value="in_progress">В работе</option>
-                      <option value="review">На проверке</option>
-                      <option value="done">Выполнено</option>
-                      <option value="cancelled">Отменено</option>
-                    </select>
-                  )}
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Тип</label>
+                  <select
+                    value={formData.task_type}
+                    onChange={(e) => setFormData((p) => ({ ...p, task_type: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  >
+                    <option value="task">Задача</option>
+                    <option value="urgent_task">Срочная задача</option>
+                    <option value="idea">Идея</option>
+                  </select>
                 </div>
               </div>
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              <div className="md:col-span-2">
-                <label className="block text-xs text-gray-400 mb-1">
-                  Описание
-                </label>
-                <textarea
-                  rows={2}
-                  value={formData.description}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      description: e.target.value,
-                    }))
-                  }
-                  className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white focus:outline-none focus:border-purple-500 resize-none"
-                  placeholder="Краткое описание задачи"
-                />
-              </div>
-              <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">
-                    Дедлайн
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Дедлайн</label>
                   <input
                     type="datetime-local"
                     value={formData.deadline}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        deadline: e.target.value,
-                      }))
-                    }
-                    className="w-full px-2 py-2 bg-gray-900 border border-gray-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
+                    onChange={(e) => setFormData((p) => ({ ...p, deadline: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">
-                    Оценка (часы)
-                  </label>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Оценка (ч)</label>
                   <input
                     type="number"
-                    min="0"
+                    min={0}
                     value={formData.estimated_hours}
-                    onChange={(e) =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        estimated_hours: e.target.value,
-                      }))
-                    }
-                    className="w-full px-2 py-2 bg-gray-900 border border-gray-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500"
-                    placeholder="Напр. 4"
+                    onChange={(e) => setFormData((p) => ({ ...p, estimated_hours: e.target.value }))}
+                    placeholder="0"
+                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
                   />
                 </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={resetForm}
-                className="px-4 py-2 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-lg text-sm"
-              >
-                Отмена
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm"
-              >
-                {formData.id ? 'Сохранить' : 'Создать'}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* Вкладки */}
-        <div className="flex gap-2 border-b border-gray-700">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-3 rounded-t-lg transition-all duration-200 ${
-                  activeTab === tab.id
-                    ? 'bg-gray-800 text-purple-400 border-b-2 border-purple-500'
-                    : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
-                }`}
-              >
-                <Icon size={16} />
-                <span className="font-medium">{tab.name}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Контент вкладок */}
-      <div className="min-h-[400px]">
-        {/* Доска задач с backend Tasks */}
-        {activeTab === 'kanban' && (
-          <div>
-            <h4 className="text-lg font-semibold text-white mb-4">
-              Доска задач рабочего пространства
-            </h4>
-            {tasks.length === 0 ? (
-              <div className="text-center py-10 text-gray-500 text-sm">
-                Задач пока нет. Нажмите «Новая задача», чтобы добавить первую.
-              </div>
-            ) : (
-              <div className="flex flex-col md:flex-row gap-4 md:overflow-x-auto pb-2">
-                {columns.map((column) => (
-                  <div
-                    key={column.id}
-                    className="w-full md:min-w-[280px] md:max-w-xs md:flex-shrink-0 bg-gray-800/50 rounded-xl p-4"
-                  >
-                    <div className="flex items-center justify-between mb-3">
-                      <h4 className="font-semibold text-white">
-                        {column.title}
-                      </h4>
-                      <span className="text-xs text-gray-400">
-                        {column.tasks.length}
-                      </span>
-                    </div>
-                    <div className="space-y-3">
-                      {column.tasks.map((task) => (
-                        <TaskCard
-                          key={task.id}
-                          task={task}
-                          onClick={() => handleOpenTask(task)}
-                          onEdit={handleEditTask}
-                          onDelete={handleDeleteTask}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Код / репозиторий */}
-        {activeTab === 'code' && (
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="text-lg font-semibold text-white">
-                Репозитории проекта
-              </h4>
-              {isGitHubConnected && (
-                <button
-                  onClick={() => {
-                    setIsAddingRepo(!isAddingRepo);
-                    setRepoUrl('');
-                    setRepoError('');
-                  }}
-                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm transition-all duration-200"
-                >
-                  <FaPlus size={14} />
-                  Добавить репозиторий
-                </button>
-              )}
-            </div>
-
-            {/* Статус подключения GitHub */}
-            {!isGitHubConnected && (
-              <div className="bg-yellow-900/20 border border-yellow-700/50 rounded-xl p-6 mb-6">
-                <div className="flex items-start gap-4">
-                  <FaGithub className="text-yellow-400 text-2xl mt-1" />
-                  <div className="flex-1">
-                    <h5 className="text-yellow-400 font-semibold mb-2">
-                      GitHub не подключен
-                    </h5>
-                    <p className="text-gray-300 text-sm mb-4">
-                      Для привязки репозиториев необходимо подключить GitHub в профиле.
-                    </p>
-                    <a
-                      href="/profile"
-                      className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm transition-all duration-200"
-                    >
-                      Перейти в профиль
-                      <FaExternalLinkAlt size={12} />
-                    </a>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Форма добавления репозитория */}
-            {isGitHubConnected && isAddingRepo && (
-              <div className="bg-gray-800/70 rounded-xl p-4 border border-gray-700 mb-6">
-                <h5 className="text-white font-semibold mb-3 flex items-center gap-2">
-                  <FaGithub />
-                  Добавить репозиторий GitHub
-                </h5>
-                <div className="space-y-3">
+                {formData.id && (
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">
-                      URL репозитория
-                    </label>
+                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Факт (ч)</label>
                     <input
-                      type="text"
-                      value={repoUrl}
-                      onChange={(e) => {
-                        setRepoUrl(e.target.value);
-                        setRepoError('');
-                      }}
-                      placeholder="https://github.com/username/repository"
-                      className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-white focus:outline-none focus:border-purple-500"
+                      type="number"
+                      min={0}
+                      value={formData.actual_hours}
+                      onChange={(e) => setFormData((p) => ({ ...p, actual_hours: e.target.value }))}
+                      placeholder="0"
+                      className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
                     />
-                    {repoError && (
-                      <p className="text-red-400 text-xs mt-1">{repoError}</p>
-                    )}
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsAddingRepo(false);
-                        setRepoUrl('');
-                        setRepoError('');
-                      }}
-                      className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-gray-200 rounded-lg text-sm"
-                    >
-                      Отмена
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleAddRepository}
-                      className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm"
-                    >
-                      Добавить
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Просмотр содержимого репозитория */}
-            {selectedRepo ? (
-              <div className="bg-gray-800/70 rounded-xl border border-gray-700">
-                {/* Заголовок с навигацией */}
-                <div className="p-4 border-b border-gray-700">
-                  <div className="flex items-center justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <button
-                        onClick={() => {
-                          setSelectedRepo(null);
-                          setRepoContents([]);
-                          setCurrentPath('');
-                          setViewingFile(null);
-                          setFileContent('');
-                        }}
-                        className="text-gray-400 hover:text-white transition-colors"
-                        title="Вернуться к списку репозиториев"
-                      >
-                        <FaArrowLeft size={16} />
-                      </button>
-                      <div className="flex items-center gap-2">
-                        <FaGithub className="text-purple-400" />
-                        <h5 className="text-white font-semibold">
-                          {selectedRepo.owner} / {selectedRepo.name}
-                        </h5>
-                      </div>
-                    </div>
-                    <a
-                      href={selectedRepo.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-purple-400 hover:text-purple-300 text-sm flex items-center gap-1"
-                    >
-                      <span>На GitHub</span>
-                      <FaExternalLinkAlt size={12} />
-                    </a>
-                  </div>
-                  
-                  {/* Хлебные крошки */}
-                  {currentPath && (
-                    <div className="flex items-center gap-2 text-sm text-gray-400">
-                      <button
-                        onClick={handleGoBack}
-                        className="hover:text-white transition-colors"
-                      >
-                        Корень
-                      </button>
-                      <span>/</span>
-                      {currentPath.split('/').map((part, index, arr) => {
-                        const path = arr.slice(0, index + 1).join('/');
-                        return (
-                          <React.Fragment key={index}>
-                            {index < arr.length - 1 ? (
-                              <>
-                                <button
-                                  onClick={() => handleNavigateToFolder(path)}
-                                  className="hover:text-white transition-colors"
-                                >
-                                  {part}
-                                </button>
-                                <span>/</span>
-                              </>
-                            ) : (
-                              <span className="text-gray-500">{part}</span>
-                            )}
-                          </React.Fragment>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Содержимое */}
-                <div className="p-4">
-                  {loadingContents ? (
-                    <div className="flex items-center justify-center py-12">
-                      <FaSpinner className="animate-spin text-purple-400 text-2xl" />
-                    </div>
-                  ) : contentsError ? (
-                    <div className="text-red-400 text-sm py-4">{contentsError}</div>
-                  ) : repoContents.length === 0 ? (
-                    <div className="text-gray-500 text-sm py-8 text-center">
-                      Папка пуста
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      {repoContents
-                        .sort((a, b) => {
-                          // Папки сначала
-                          if (a.type === 'dir' && b.type !== 'dir') return -1;
-                          if (a.type !== 'dir' && b.type === 'dir') return 1;
-                          return a.name.localeCompare(b.name);
-                        })
-                        .map((item) => (
-                          <div
-                            key={item.sha}
-                            onClick={() => {
-                              if (item.type === 'dir') {
-                                handleNavigateToFolder(item.path);
-                              } else {
-                                handleViewFile(item);
-                              }
-                            }}
-                            className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-700/50 cursor-pointer transition-colors group"
-                          >
-                            <div className="flex-shrink-0">
-                              {getFileIcon(item)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-white text-sm truncate group-hover:text-purple-300 transition-colors">
-                                {item.name}
-                              </p>
-                             
-                            </div>
-                            {item.type === 'file' && (
-                              <span className="text-xs text-gray-500 px-2 py-1 bg-gray-900 rounded">
-                                {getFileExtension(item.name) || 'file'}
-                              </span>
-                            )}
-                          </div>
-                        ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                {/* Список репозиториев */}
-                {repositories.length === 0 ? (
-                  <div className="text-center py-16 text-gray-500">
-                    <FaGithub size={64} className="mx-auto mb-4 opacity-50" />
-                    <p className="mb-2">
-                      {isGitHubConnected 
-                        ? 'Репозитории не добавлены. Нажмите "Добавить репозиторий", чтобы начать.'
-                        : 'Подключите GitHub в профиле, чтобы добавить репозитории.'}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {repositories.map((repo) => (
-                      <div
-                        key={repo.id}
-                        className="bg-gray-800/70 rounded-xl p-5 border border-gray-700 hover:border-purple-600/50 transition-all duration-300 group"
-                      >
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <div className="flex-shrink-0 w-10 h-10 bg-gray-900 rounded-lg flex items-center justify-center">
-                              <FaGithub className="text-purple-400 text-xl" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <h5 className="text-white font-semibold truncate group-hover:text-purple-300 transition-colors">
-                                {repo.name}
-                              </h5>
-                              <p className="text-gray-400 text-xs truncate">
-                                {repo.owner}
-                              </p>
-                            </div>
-                          </div>
-                          <button
-                            onClick={() => handleRemoveRepository(repo.id)}
-                            className="flex-shrink-0 text-gray-500 hover:text-red-400 transition-colors p-1"
-                            title="Удалить репозиторий"
-                          >
-                            <FaTrash size={14} />
-                          </button>
-                        </div>
-                        
-                        <div className="flex flex-col gap-2">
-                          {isGitHubConnected && (
-                            <button
-                              onClick={() => handleOpenRepository(repo)}
-                              className="w-full px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm transition-all duration-200 flex items-center justify-center gap-2"
-                            >
-                              <FaCode size={14} />
-                              Просмотреть код
-                            </button>
-                          )}
-                          <a
-                            href={repo.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-2 text-purple-400 hover:text-purple-300 text-sm font-medium transition-colors group/link justify-center"
-                          >
-                            <span>Открыть на GitHub</span>
-                            <FaExternalLinkAlt size={12} className="group-hover/link:translate-x-1 transition-transform" />
-                          </a>
-                        </div>
-                        
-                        <div className="mt-3 pt-3 border-t border-gray-700">
-                          <p className="text-gray-500 text-xs">
-                            Добавлен {new Date(repo.addedAt).toLocaleDateString('ru-RU')}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
                   </div>
                 )}
-              </>
-            )}
-
-            {/* Индикатор подключения GitHub */}
-            {isGitHubConnected && repositories.length > 0 && !selectedRepo && (
-              <div className="mt-6 flex items-center justify-center gap-2 text-green-400 text-sm">
-                <FaCheck />
-                <span>GitHub подключен</span>
               </div>
-            )}
-          </div>
-        )}
 
-      {/* Модальное окно просмотра файла */}
-      {viewingFile && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-          <div className="bg-gray-900 rounded-2xl w-full max-w-4xl max-h-[90vh] border border-gray-800 shadow-2xl flex flex-col">
-            {/* Заголовок */}
-            <div className="flex items-center justify-between p-4 border-b border-gray-800">
-              <div className="flex items-center gap-3 flex-1 min-w-0">
-                {getFileIcon(viewingFile)}
-                <div className="flex-1 min-w-0">
-                  <h3 className="text-white font-semibold truncate">
-                    {viewingFile.name}
-                  </h3>
-                  <p className="text-gray-400 text-xs truncate">
-                    {viewingFile.path}
-                  </p>
-                </div>
+              {/* Tags */}
+              <div>
+                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                  Теги (через запятую)
+                </label>
+                <input
+                  value={formData.tagsText}
+                  onChange={(e) => setFormData((p) => ({ ...p, tagsText: e.target.value }))}
+                  placeholder="frontend, ui, api, bug"
+                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                />
               </div>
-              <div className="flex items-center gap-2">
-                <a
-                  href={`https://github.com/${selectedRepo?.owner}/${selectedRepo?.name}/blob/main/${viewingFile.path}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-purple-400 hover:text-purple-300 text-sm flex items-center gap-1"
-                >
-                  <span>На GitHub</span>
-                  <FaExternalLinkAlt size={12} />
-                </a>
-                <button
-                  onClick={() => {
-                    setViewingFile(null);
-                    setFileContent('');
-                  }}
-                  className="text-gray-400 hover:text-white text-xl leading-none ml-2"
-                >
-                  ×
-                </button>
-              </div>
-            </div>
 
-            {/* Содержимое файла */}
-            <div className="flex-1 overflow-auto p-4">
-              {loadingFile ? (
-                <div className="flex items-center justify-center py-12">
-                  <FaSpinner className="animate-spin text-purple-400 text-2xl" />
-                </div>
-              ) : fileContent ? (
-                <pre className="bg-gray-950 rounded-lg p-4 overflow-x-auto text-sm text-gray-300 font-mono">
-                  <code>{fileContent}</code>
-                </pre>
-              ) : (
-                <div className="text-gray-500 text-sm py-8 text-center">
-                  Не удалось загрузить содержимое файла
+              {/* Assignees Picker */}
+              {participants.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                    Исполнители
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {participants.map((p) => {
+                      const active = formData.assignees.includes(p.user_id);
+                      const label = [p.name, p.lastname].filter(Boolean).join(' ') || p.username;
+                      return (
+                        <button
+                          type="button"
+                          key={p.user_id}
+                          onClick={() =>
+                            setFormData((prev) => ({
+                              ...prev,
+                              assignees: active
+                                ? prev.assignees.filter((id) => id !== p.user_id)
+                                : [...prev.assignees, p.user_id],
+                            }))
+                          }
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+                            active
+                              ? 'bg-purple-600 text-white border-purple-600'
+                              : 'bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700'
+                          }`}
+                        >
+                          {active && <FaUserCheck size={11} />}
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
-      )}
 
-      </div>
-
-      {/* Модальное окно просмотра задачи + комментарии */}
-      {isViewModalOpen && selectedTask && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-          <div className="bg-gray-900 rounded-2xl w-full max-w-lg p-6 border border-gray-800 shadow-2xl">
-            <div className="flex items-start justify-between mb-4">
+              {/* Checklist Builder */}
               <div>
-                <p className="text-xs text-gray-500 mb-1">Задача рабочего пространства</p>
-                <h2 className="text-xl font-bold text-white">
-                  {(currentTask && currentTask.id === selectedTask.id
-                    ? currentTask.title
-                    : selectedTask.title) || 'Задача'}
-                </h2>
-              </div>
-              <button
-                onClick={() => setIsViewModalOpen(false)}
-                className="text-gray-400 hover:text-white text-lg leading-none"
-              >
-                ×
-              </button>
-            </div>
-
-            {/* Описание */}
-            <div className="mb-4">
-              <h3 className="text-sm font-semibold text-gray-300 mb-1">Описание</h3>
-              <p className="text-sm text-gray-300 whitespace-pre-line">
-                {(currentTask && currentTask.id === selectedTask.id
-                  ? currentTask.description
-                  : selectedTask.description) || 'Описание не заполнено.'}
-              </p>
-            </div>
-
-            {/* Метаданные */}
-            <div className="grid grid-cols-2 gap-3 text-xs text-gray-400 mb-4">
-              <div>
-                <span className="block text-gray-500">Тип</span>
-                <span className="text-white">
-                  {selectedTask.task_type === 'idea'
-                    ? 'Идея'
-                    : selectedTask.task_type === 'urgent_task'
-                    ? 'Срочная задача'
-                    : 'Задача'}
-                </span>
-              </div>
-              <div>
-                <span className="block text-gray-500">Приоритет</span>
-                <span className="text-white">
-                  {selectedTask.priority === 'low'
-                    ? 'Низкий'
-                    : selectedTask.priority === 'medium'
-                    ? 'Средний'
-                    : selectedTask.priority === 'high'
-                    ? 'Высокий'
-                    : selectedTask.priority === 'urgent'
-                    ? 'Срочный'
-                    : selectedTask.priority}
-                </span>
-              </div>
-              <div>
-                <span className="block text-gray-500">Статус</span>
-                <span className="text-white">
-                  {selectedTask.status === 'idea'
-                    ? 'Идея'
-                    : selectedTask.status === 'todo'
-                    ? 'К выполнению'
-                    : selectedTask.status === 'in_progress'
-                    ? 'В работе'
-                    : selectedTask.status === 'review'
-                    ? 'На проверке'
-                    : selectedTask.status === 'done'
-                    ? 'Выполнено'
-                    : selectedTask.status === 'cancelled'
-                    ? 'Отменено'
-                    : selectedTask.status}
-                </span>
-              </div>
-              <div>
-                <span className="block text-gray-500">Дедлайн</span>
-                <span className="text-white">
-                  {selectedTask.deadline
-                    ? new Date(selectedTask.deadline).toLocaleString('ru-RU')
-                    : 'Не задан'}
-                </span>
-              </div>
-            </div>
-
-            {/* Комментарии к задаче */}
-            <div className="mt-4 border-t border-gray-800 pt-4">
-              <h3 className="text-sm font-semibold text-gray-300 mb-2 flex items-center gap-2">
-                Комментарии
-              </h3>
-
-              {taskCommentsLoading ? (
-                <p className="text-xs text-gray-500 mb-2">Загрузка комментариев...</p>
-              ) : taskComments.length === 0 ? (
-                <p className="text-xs text-gray-500 mb-2">
-                  Комментариев пока нет. Оставьте первый.
-                </p>
-              ) : (
-                <div className="max-h-48 overflow-y-auto space-y-2 mb-3 pr-1">
-                  {taskComments.map((comment) => (
+                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                  Чек-лист подзадач
+                </label>
+                <div className="flex gap-2 mb-2">
+                  <input
+                    value={newSubtaskInput}
+                    onChange={(e) => setNewSubtaskInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && newSubtaskInput.trim()) {
+                        e.preventDefault();
+                        setFormData((p) => ({
+                          ...p,
+                          checklist: [...p.checklist, { id: Date.now().toString(), text: newSubtaskInput.trim(), done: false }],
+                        }));
+                        setNewSubtaskInput('');
+                      }
+                    }}
+                    placeholder="Добавить пункт чек-листа и нажать +"
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!newSubtaskInput.trim()) return;
+                      setFormData((p) => ({
+                        ...p,
+                        checklist: [...p.checklist, { id: Date.now().toString(), text: newSubtaskInput.trim(), done: false }],
+                      }));
+                      setNewSubtaskInput('');
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-purple-600 text-white text-xs"
+                  >
+                    +
+                  </button>
+                </div>
+                <div className="space-y-1.5">
+                  {formData.checklist.map((item, idx) => (
                     <div
-                      key={comment.id}
-                      className="bg-gray-800/60 rounded-lg px-3 py-2 text-xs text-gray-200 flex justify-between gap-2"
+                      key={item.id || idx}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800 text-xs"
                     >
-                      <div>
-                        <p className="whitespace-pre-line text-gray-100">
-                          {comment.content}
-                        </p>
-                        {comment.attachments && comment.attachments.length > 0 && (
-                          <div className="flex flex-wrap gap-2 mt-1">
-                            {comment.attachments.map((file) => (
-                              <span
-                                key={file.id}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-900/70 text-[10px] text-gray-300 border border-gray-700"
-                              >
-                                <FaPaperclip size={10} />
-                                {file.original_filename}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                        <p className="text-[10px] text-gray-500 mt-1">
-                          {new Date(comment.created_at).toLocaleString('ru-RU')}
-                        </p>
-                      </div>
+                      <span className="text-gray-800 dark:text-gray-200">{item.text}</span>
                       <button
-                        onClick={() => handleDeleteComment(comment.id)}
-                        className="text-gray-500 hover:text-red-400 self-start"
-                        title="Удалить комментарий"
+                        type="button"
+                        onClick={() =>
+                          setFormData((p) => ({
+                            ...p,
+                            checklist: p.checklist.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="text-gray-400 hover:text-red-500"
                       >
-                        <FaTrash size={10} />
+                        <FiX size={13} />
                       </button>
                     </div>
                   ))}
                 </div>
-              )}
+              </div>
 
-              {/* Форма добавления комментария */}
-              <div className="space-y-2">
-                <textarea
-                  rows={2}
-                  className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-xs text-white focus:outline-none focus:border-purple-500 resize-none"
-                  placeholder="Оставьте комментарий к задаче..."
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                />
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-800">
+                <button
+                  type="button"
+                  onClick={() => setIsFormOpen(false)}
+                  className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingTask}
+                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+                >
+                  {savingTask ? 'Сохранение...' : formData.id ? 'Сохранить изменения' : 'Создать задачу'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
-                {attachedFiles.length > 0 && (
-                  <div className="flex flex-wrap gap-2 text-[10px] text-gray-300">
-                    {attachedFiles.map((file) => (
-                      <span
-                        key={file.id}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gray-800 border border-gray-700"
-                      >
-                        <FaPaperclip size={10} />
-                        {file.original_filename}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-xs text-gray-400 cursor-pointer">
-                    <input
-                      type="file"
-                      className="hidden"
-                      onChange={handleAttachFile}
-                      disabled={!projectId || commentUploadLoading}
-                    />
-                    <FaPaperclip size={12} />
-                    {commentUploadLoading ? 'Загрузка файла...' : 'Прикрепить файл'}
-                  </label>
-
-                  <button
-                    onClick={handleAddComment}
-                    disabled={sendingComment || (!commentText.trim() && attachedFiles.length === 0)}
-                    className="px-3 py-1.5 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg text-xs"
+      {/* TASK DETAIL MODAL */}
+      {selectedTask && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                  <select
+                    value={selectedTask.status}
+                    onChange={(e) =>
+                      dispatch(
+                        updateTask({
+                          projectId,
+                          workspaceId,
+                          taskId: selectedTask.id,
+                          taskData: { status: e.target.value },
+                        })
+                      )
+                    }
+                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-300 outline-none"
                   >
-                    {sendingComment ? 'Отправка...' : 'Отправить комментарий'}
-                  </button>
+                    {COLUMNS.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-white dark:bg-gray-900">
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-xs px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                    Приоритет: {PRIORITY_LABELS[selectedTask.priority] || selectedTask.priority}
+                  </span>
+                  {selectedTask.deadline && (
+                    <span className="text-xs px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 flex items-center gap-1">
+                      <FaClock size={10} /> {new Date(selectedTask.deadline).toLocaleString('ru-RU')}
+                    </span>
+                  )}
                 </div>
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white">{selectedTask.title}</h3>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => openEditModal(selectedTask)}
+                  className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-purple-500"
+                  title="Редактировать"
+                >
+                  <FaEdit size={14} />
+                </button>
+                <button
+                  onClick={() => handleDeleteTask(selectedTask)}
+                  className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-red-500"
+                  title="Удалить задачу"
+                >
+                  <FaTrash size={13} />
+                </button>
+                <button
+                  onClick={() => {
+                    setSelectedTaskId(null);
+                    setTimerRunning(false);
+                  }}
+                  className="p-2 rounded-xl text-gray-400 hover:text-gray-600"
+                >
+                  <FiX size={20} />
+                </button>
               </div>
             </div>
 
-            <div className="flex justify-between gap-2 mt-4">
-              <button
-                onClick={() => {
-                  handleEditTask(
-                    currentTask && currentTask.id === selectedTask.id
-                      ? currentTask
-                      : selectedTask
-                  );
-                }}
-                className="flex-1 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm"
-              >
-                Редактировать задачу
-              </button>
-              <button
-                onClick={() => handleDeleteTask(selectedTask)}
-                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-sm"
-              >
-                Удалить
-              </button>
+            {/* Body */}
+            <div className="p-6 overflow-y-auto space-y-6 flex-1">
+              {selectedTask.description && (
+                <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">
+                  {selectedTask.description}
+                </p>
+              )}
+
+              {/* Live Task Time Tracker */}
+              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700/80 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <FaClock className="text-purple-500" />
+                  <div>
+                    <div className="text-xs text-gray-500 dark:text-gray-400">Трекер времени задачи</div>
+                    <div className="text-sm font-bold text-gray-900 dark:text-white font-mono">
+                      Факт: {selectedTask.actual_hours || 0}ч / План: {selectedTask.estimated_hours || 0}ч
+                      {timerSeconds > 0 && (
+                        <span className="ml-2 text-purple-500">+{formatTimer(timerSeconds)}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setTimerRunning((r) => !r)}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white ${
+                      timerRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-purple-600 hover:bg-purple-700'
+                    }`}
+                  >
+                    {timerRunning ? <FaPause size={10} /> : <FaPlay size={10} />}
+                    {timerRunning ? 'Пауза' : 'Старт таймера'}
+                  </button>
+                  {timerSeconds >= 60 && (
+                    <button
+                      onClick={handleLogTimer}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                    >
+                      Записать время
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Subtasks Checklist */}
+              <div>
+                <h4 className="text-xs font-bold uppercase text-gray-500 mb-2">Чек-лист подзадач</h4>
+                <div className="space-y-1.5 mb-2.5">
+                  {(selectedTask.checklist || []).map((item, idx) => (
+                    <div
+                      key={item.id || idx}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800"
+                    >
+                      <button
+                        onClick={() => {
+                          const next = (selectedTask.checklist || []).map((c, i) =>
+                            i === idx ? { ...c, done: !c.done } : c
+                          );
+                          handleUpdateChecklist(next);
+                        }}
+                        className="flex items-center gap-2.5 text-left flex-1"
+                      >
+                        {item.done ? (
+                          <FaCheckSquare className="text-emerald-500 shrink-0" />
+                        ) : (
+                          <FaRegSquare className="text-gray-400 shrink-0" />
+                        )}
+                        <span
+                          className={`text-sm ${
+                            item.done ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-200'
+                          }`}
+                        >
+                          {item.text}
+                        </span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          const next = (selectedTask.checklist || []).filter((_, i) => i !== idx);
+                          handleUpdateChecklist(next);
+                        }}
+                        className="text-gray-400 hover:text-red-500 p-1"
+                      >
+                        <FiX size={13} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    value={detailNewCheckItem}
+                    onChange={(e) => setDetailNewCheckItem(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && detailNewCheckItem.trim()) {
+                        e.preventDefault();
+                        handleUpdateChecklist([
+                          ...(selectedTask.checklist || []),
+                          { id: Date.now().toString(), text: detailNewCheckItem.trim(), done: false },
+                        ]);
+                        setDetailNewCheckItem('');
+                      }
+                    }}
+                    placeholder="+ Добавить подзадачу..."
+                    className="flex-1 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  />
+                  <button
+                    onClick={() => {
+                      if (!detailNewCheckItem.trim()) return;
+                      handleUpdateChecklist([
+                        ...(selectedTask.checklist || []),
+                        { id: Date.now().toString(), text: detailNewCheckItem.trim(), done: false },
+                      ]);
+                      setDetailNewCheckItem('');
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-purple-600 text-white text-xs font-semibold"
+                  >
+                    Добавить
+                  </button>
+                </div>
+              </div>
+
+              {/* Comments Section */}
+              <div className="pt-4 border-t border-gray-200 dark:border-gray-800">
+                <h4 className="text-xs font-bold uppercase text-gray-500 mb-3">
+                  Комментарии ({taskComments?.length || 0})
+                </h4>
+
+                <div className="space-y-3 mb-4 max-h-60 overflow-y-auto">
+                  {taskCommentsLoading ? (
+                    <p className="text-xs text-gray-400">Загрузка комментариев...</p>
+                  ) : (taskComments || []).length === 0 ? (
+                    <p className="text-xs text-gray-500">Комментариев пока нет.</p>
+                  ) : (
+                    taskComments.map((c) => {
+                      const isMine = String(c.user_id) === String(myUserId);
+                      return (
+                        <div
+                          key={c.id}
+                          className="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800"
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-xs font-bold text-gray-900 dark:text-white">
+                              {getParticipantName(c.user_id)}
+                            </span>
+                            <div className="flex items-center gap-2 text-[11px] text-gray-400">
+                              <span>
+                                {c.created_at ? new Date(c.created_at).toLocaleString('ru-RU') : ''}
+                                {c.is_edited ? ' (изм.)' : ''}
+                              </span>
+                              {isMine && (
+                                <>
+                                  <button
+                                    onClick={() => {
+                                      setEditingCommentId(c.id);
+                                      setEditingCommentText(c.content);
+                                    }}
+                                    className="hover:text-purple-500"
+                                  >
+                                    <FaEdit size={11} />
+                                  </button>
+                                  <button onClick={() => handleDeleteComment(c.id)} className="hover:text-red-500">
+                                    <FaTrash size={11} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {editingCommentId === c.id ? (
+                            <div className="flex gap-2 mt-1">
+                              <input
+                                value={editingCommentText}
+                                onChange={(e) => setEditingCommentText(e.target.value)}
+                                className="flex-1 px-2.5 py-1 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs text-gray-900 dark:text-white"
+                              />
+                              <button
+                                onClick={() => handleSaveCommentEdit(c.id)}
+                                className="px-2.5 py-1 rounded-lg bg-purple-600 text-white text-xs"
+                              >
+                                <FaCheck size={10} />
+                              </button>
+                              <button
+                                onClick={() => setEditingCommentId(null)}
+                                className="px-2 py-1 rounded-lg bg-gray-200 dark:bg-gray-700 text-xs"
+                              >
+                                <FiX size={11} />
+                              </button>
+                            </div>
+                          ) : (
+                            <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{c.content}</p>
+                          )}
+
+                          {Array.isArray(c.attachments) && c.attachments.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              {c.attachments.map((att) => {
+                                const url = normalizeAssetUrl(att.download_url) || filesAPI.getFileContentUrl(att.id);
+                                return (
+                                  <a
+                                    key={att.id}
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-300 text-xs"
+                                  >
+                                    <FaDownload size={10} /> {att.original_filename}
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* New Comment Form */}
+                <form onSubmit={handleSendComment} className="space-y-2">
+                  {attachedFiles.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {attachedFiles.map((f) => (
+                        <span
+                          key={f.id}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs"
+                        >
+                          {f.name}
+                          <button
+                            type="button"
+                            onClick={() => setAttachedFiles((prev) => prev.filter((x) => x.id !== f.id))}
+                          >
+                            <FiX size={11} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2">
+                    <label className="p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 cursor-pointer">
+                      <FaPaperclip size={14} />
+                      <input type="file" multiple className="hidden" onChange={handleCommentFileUpload} />
+                    </label>
+                    <input
+                      value={commentText}
+                      onChange={(e) => setCommentText(e.target.value)}
+                      placeholder={uploadingAttachment ? 'Загрузка файла...' : 'Написать комментарий...'}
+                      className="flex-1 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sendingComment || uploadingAttachment || (!commentText.trim() && attachedFiles.length === 0)}
+                      className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white text-sm font-semibold"
+                    >
+                      Отправить
+                    </button>
+                  </div>
+                </form>
+              </div>
             </div>
           </div>
         </div>

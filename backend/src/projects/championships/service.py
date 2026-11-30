@@ -184,20 +184,24 @@ class ChampionshipService:
         5. Привязка файлов
         """
         # Валидация распределения призов
-        if sum(data.prize_distribution) != data.prize_amount:
-            raise HTTPException(
-                status_code=400,
-                detail="Sum of prize distribution must equal prize_amount"
-            )
+        if data.prize_amount > 0 and data.prize_distribution:
+            if sum(data.prize_distribution) != data.prize_amount:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Sum of prize distribution must equal prize_amount"
+                )
+            if len(data.prize_distribution) != data.max_winners:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Prize distribution length must equal max_winners"
+                )
+        elif not data.prize_distribution:
+            data.prize_distribution = [0] * data.max_winners
 
-        if len(data.prize_distribution) != data.max_winners:
-            raise HTTPException(
-                status_code=400,
-                detail="Prize distribution length must equal max_winners"
-            )
-
-        # Валидация дедлайна
-        if data.deadline <= datetime.now():
+        # Валидация дедлайна (UTC-safe)
+        from datetime import timezone as _tz
+        dl = data.deadline if data.deadline.tzinfo else data.deadline.replace(tzinfo=_tz.utc)
+        if dl <= datetime.now(_tz.utc):
             raise HTTPException(
                 status_code=400,
                 detail="Deadline must be in the future"
@@ -308,7 +312,9 @@ class ChampionshipService:
         if championship.status != "active":
             raise HTTPException(status_code=400, detail="Championship is not active")
 
-        if datetime.now() > championship.deadline:
+        from datetime import timezone as _tz
+        dl = championship.deadline if championship.deadline.tzinfo else championship.deadline.replace(tzinfo=_tz.utc)
+        if datetime.now(_tz.utc) > dl:
             raise HTTPException(status_code=400, detail="Championship deadline has passed")
 
         # Валидация проекта
@@ -329,11 +335,14 @@ class ChampionshipService:
         )
 
         # Создаем решение
-        solution = self.champ_repo.submit_solution(
-            championship_id=championship_id,
-            project_id=project_id,
-            user_id=self.user_id
-        )
+        try:
+            solution = self.champ_repo.submit_solution(
+                championship_id=championship_id,
+                project_id=project_id,
+                user_id=self.user_id
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
         # Добавляем организатора как viewer в проект (и автоматически во все workspace)
         self.project_repo.add_user_to_project(
@@ -544,6 +553,13 @@ class ChampionshipService:
             if f.file
         ]
 
+        creator_avatar = None
+        if championship.creator and getattr(championship.creator, "avatar_file_id", None):
+            try:
+                creator_avatar = await self.file_service.get_file_url(championship.creator.avatar_file_id)
+            except Exception:
+                creator_avatar = None
+
         return ChampionshipResponse(
             id=championship.id,
             title=championship.title,
@@ -552,7 +568,7 @@ class ChampionshipService:
             max_winners=championship.max_winners,
             max_participants=championship.max_participants,
             prize_amount=championship.prize_amount,
-            prize_distribution=championship.prize_distribution,
+            prize_distribution=championship.prize_distribution or [],
             created_by=championship.created_by,
             organizer_project_id=championship.organizer_project_id,
             deadline=championship.deadline,
@@ -564,7 +580,7 @@ class ChampionshipService:
                 name=championship.creator.name,
                 lastname=championship.creator.lastname,
                 username=championship.creator.username,
-                avatar_url=championship.creator.avatar_url
+                avatar_url=creator_avatar
             ) if championship.creator else None,
             files=files
         )

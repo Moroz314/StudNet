@@ -31,6 +31,7 @@ async def get_project(
 @project_router.get("/", response_model=List[ProjectListResponse])
 async def get_user_projects(
         status_filter: Optional[ProjectStatus] = Query(None, alias="status"),
+        category: Optional[ProjectCategory] = Query(None),
         tags: Optional[List[str]] = Query(None),
         search: Optional[str] = Query(None),
         limit: int = Query(20, ge=1, le=100),
@@ -40,8 +41,9 @@ async def get_user_projects(
 ):
     filters = ProjectFilter(
         status=status_filter,
+        category=category,
         tags=tags,
-        search=search,
+        search=search.strip() if search and search.strip() else None,
         limit=limit,
         offset=offset
     )

@@ -836,6 +836,11 @@ class ProjectRepository(BaseRepository):
             if not user_ids:
                 return True
 
+            workspace = self.session.get(ProjectWorkspace, workspace_id)
+            if workspace and workspace.chat_id:
+                for uid in user_ids:
+                    self.chat_repo.remove_user_from_chat(workspace.chat_id, uid)
+
             # Удаляем WorkspaceParticipant для указанных пользователей
             subquery = (
                 select(WorkspaceParticipant.id)
@@ -1075,6 +1080,12 @@ class ProjectRepository(BaseRepository):
                         )
                     )
                     .values(status=ProjectParticipantStatus.ADMIN.value)
+                )
+                # Синхронизируем владельца в таблице projects
+                self.session.execute(
+                    update(Project)
+                    .where(Project.id == project_id)
+                    .values(created_by=participant_user_id)
                 )
 
             # Обновляем поля

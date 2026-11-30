@@ -19,6 +19,7 @@ export default function PublishToFeed() {
   const [selectedFileIds, setSelectedFileIds] = useState([])
   const [uploading, setUploading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [alreadyPublished, setAlreadyPublished] = useState(false)
 
   useEffect(() => {
     if (!projectId) return
@@ -27,9 +28,10 @@ export default function PublishToFeed() {
 
   useEffect(() => {
     if (!currentProject) return
+    const firstGithub = Array.isArray(currentProject.github_links) && currentProject.github_links[0] ? currentProject.github_links[0] : ''
     setForm((prev) => ({
-      description: currentProject.description || prev.description || '',
-      github_url: currentProject.feed_github_url || currentProject.github_url || prev.github_url || '',
+      description: prev.description || currentProject.description || '',
+      github_url: prev.github_url || currentProject.feed_github_url || currentProject.github_url || firstGithub || '',
     }))
   }, [currentProject])
 
@@ -39,6 +41,13 @@ export default function PublishToFeed() {
     const loadExistingFeedMedia = async () => {
       try {
         const { data } = await feedAPI.getPostByProject(projectId)
+        setAlreadyPublished(true)
+        if (data?.description) {
+          setForm((prev) => ({
+            description: data.description || prev.description,
+            github_url: (Array.isArray(data.github_links) && data.github_links[0]) || prev.github_url,
+          }))
+        }
         const media = Array.isArray(data?.media_files) ? data.media_files : []
         if (media.length === 0) return
 
@@ -50,7 +59,7 @@ export default function PublishToFeed() {
         )
         setSelectedFileIds(media.map((file) => file.id))
       } catch {
-        // Пост ещё не опубликован — это нормально
+        setAlreadyPublished(false)
       }
     }
 
@@ -105,13 +114,17 @@ export default function PublishToFeed() {
     try {
       setIsSubmitting(true)
       const trimmedGithubUrl = form.github_url?.trim()
-      await feedAPI.publishProject(projectId, {
+      const payload = {
         description: form.description.trim(),
         media_file_ids: selectedFileIds,
         github_links: trimmedGithubUrl ? [trimmedGithubUrl] : null,
-      })
-      alert('Страница проекта опубликована в ленте')
-      navigate('/feed')
+      }
+      if (alreadyPublished) {
+        await feedAPI.updatePost(projectId, payload)
+      } else {
+        await feedAPI.publishProject(projectId, payload)
+      }
+      navigate(`/feed/projects/${projectId}`)
     } catch (error) {
       console.error('Ошибка публикации в ленту:', error)
       alert(error?.response?.data?.detail || 'Не удалось опубликовать страницу в ленте')

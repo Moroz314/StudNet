@@ -287,10 +287,18 @@ export default function AnnouncementDetail() {
           {canManageAnnouncement && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <button
-                onClick={() => navigate(`/projects/${announcement.project_id}`)}
-                className="px-3 py-1.5 bg-gray-800 border border-gray-600 hover:border-gray-500 text-white rounded-lg text-sm"
+                onClick={async () => {
+                  const nextStatus = announcement.status === 'active' ? 'closed' : 'active';
+                  try {
+                    await announcementsAPI.updateAnnouncement(announcementId, { status: nextStatus });
+                    await loadAnnouncement();
+                  } catch (err) {
+                    alert(err?.response?.data?.detail || 'Не удалось обновить статус');
+                  }
+                }}
+                className="px-3 py-1.5 bg-gray-800 border border-gray-600 hover:border-purple-500 text-white rounded-lg text-sm"
               >
-                Изменить
+                {announcement.status === 'active' ? 'Закрыть набор' : 'Открыть набор снова'}
               </button>
               <button
                 onClick={handleDeleteAnnouncement}
@@ -310,6 +318,26 @@ export default function AnnouncementDetail() {
           </div>
           <h1 className="text-2xl font-bold text-white">{announcement.title}</h1>
           <p className="text-gray-300 mt-3 whitespace-pre-wrap">{announcement.content}</p>
+
+          {Array.isArray(announcement.files) && announcement.files.length > 0 && (
+            <div className="mt-4">
+              <h2 className="text-sm font-semibold text-gray-300 mb-2">Прикреплённые материалы</h2>
+              <div className="flex flex-wrap gap-2">
+                {announcement.files.map((file) => (
+                  <a
+                    key={file.id}
+                    href={file.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-purple-300 hover:text-white text-xs"
+                  >
+                    <FiPaperclip size={12} />
+                    {file.original_filename || 'Файл'}
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           {!!announcement.questions?.length && (
             <div className="mt-5">
@@ -494,13 +522,15 @@ export default function AnnouncementDetail() {
                           <FiX size={14} />
                           Отклонить
                         </button>
-                        <button
-                          disabled={deletingApplicationId === app.id}
-                          onClick={() => handleDeleteApplication(app)}
-                          className="px-3 py-1.5 text-xs rounded bg-gray-800 border border-gray-700 text-gray-300 hover:text-white disabled:opacity-50"
-                        >
-                          {deletingApplicationId === app.id ? 'Удаление...' : 'Удалить из списка'}
-                        </button>
+                        {String(app.user_id) === String(currentUserId) && (
+                          <button
+                            disabled={deletingApplicationId === app.id}
+                            onClick={() => handleDeleteApplication(app)}
+                            className="px-3 py-1.5 text-xs rounded bg-gray-800 border border-gray-700 text-gray-300 hover:text-white disabled:opacity-50"
+                          >
+                            {deletingApplicationId === app.id ? 'Удаление...' : 'Отозвать заявку'}
+                          </button>
+                        )}
                         <button
                           disabled={statusUpdatingId === app.id}
                           onClick={() => handleStatusUpdate(app.id, 'withdrawn')}
