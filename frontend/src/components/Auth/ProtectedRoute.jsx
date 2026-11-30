@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
+import { FiAlertTriangle } from 'react-icons/fi';
 import { websocketService } from '../../services/websocket';
 import { fetchProfile } from '../../store/slices/profile';
 import { logout } from '../../store/slices/auth';
@@ -84,10 +85,10 @@ export const ProtectedRoute = () => {
 
   if (!profile && (status === 'checking' || isLoading)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-[#080a12]">
+      <div className="min-h-screen flex items-center justify-center bg-[#f7f7f9] dark:bg-[#09090b]">
         <div className="text-center">
-          <div className="w-11 h-11 rounded-full border-2 border-purple-600 border-t-transparent animate-spin mx-auto mb-3" />
-          <p className="text-sm text-gray-500 dark:text-gray-400">Загрузка StudNet...</p>
+          <div className="w-9 h-9 rounded-full border-2 border-violet-600 border-t-transparent animate-spin mx-auto mb-3" />
+          <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">Загрузка StudNet...</p>
         </div>
       </div>
     );
@@ -95,11 +96,13 @@ export const ProtectedRoute = () => {
 
   if (!profile && status === 'network_error') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-[#080a12] p-4">
-        <div className="max-w-sm w-full bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 text-center shadow-xl">
-          <div className="text-3xl mb-2">⚠️</div>
-          <h3 className="font-bold text-gray-900 dark:text-white mb-1">Нет связи с сервером</h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#f7f7f9] dark:bg-[#09090b] p-4">
+        <div className="max-w-sm w-full bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 text-center">
+          <div className="w-10 h-10 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto mb-3">
+            <FiAlertTriangle size={20} />
+          </div>
+          <h3 className="font-semibold text-zinc-900 dark:text-zinc-100 mb-1">Нет связи с сервером</h3>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
             Не удалось загрузить профиль. Проверьте подключение и попробуйте ещё раз.
           </p>
           <button
@@ -107,7 +110,7 @@ export const ProtectedRoute = () => {
               checkedForTokenRef.current = null;
               setStatus('checking');
             }}
-            className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+            className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium"
           >
             Повторить
           </button>

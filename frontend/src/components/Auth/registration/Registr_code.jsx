@@ -134,28 +134,29 @@ export default function Registr_code() {
 
   return (
     <Header>
-      <div className="min-h-[calc(100vh-140px)] flex items-center justify-center py-6 px-4">
-        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-7 sm:p-8 shadow-xl">
-          <div className="text-center mb-6">
-            <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white mb-1">Код подтверждения</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Введите 6-значный код, отправленный на <strong className="text-gray-800 dark:text-gray-200">{email}</strong>
+      <div className="min-h-[calc(100dvh-110px)] flex items-center justify-center py-6 px-4">
+        <div className="w-full max-w-md rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8">
+          <div className="mb-6">
+            <div className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-1">Подтверждение</div>
+            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Код подтверждения</h1>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+              Введите 6-значный код, отправленный на <strong className="text-zinc-800 dark:text-zinc-200">{email}</strong>
             </p>
           </div>
 
           {info && (
-            <div className="mb-4 p-3 rounded-xl bg-purple-500/10 border border-purple-500/30 text-purple-600 dark:text-purple-300 text-xs text-center">
+            <div className="mb-4 p-3 rounded-lg bg-violet-500/10 border border-violet-500/25 text-violet-700 dark:text-violet-300 text-xs text-center">
               {info}
             </div>
           )}
 
           {error && (
-            <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs text-center">
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-xs text-center">
               {error}
             </div>
           )}
 
-          <div className="flex justify-between gap-2 mb-6" onPaste={handlePaste}>
+          <div className="grid grid-cols-6 gap-2 mb-6" onPaste={handlePaste}>
             {code.map((digit, index) => (
               <input
                 key={index}
@@ -167,7 +168,7 @@ export default function Registr_code() {
                 onChange={(e) => handleChange(index, e.target.value)}
                 onKeyDown={(e) => handleKeyDown(index, e)}
                 maxLength={6}
-                className="w-12 h-12 text-center bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-gray-900 dark:text-white text-xl font-bold outline-none focus:border-purple-500"
+                className="w-full h-12 text-center bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-100 text-xl font-mono font-semibold outline-none focus:border-violet-500"
               />
             ))}
           </div>
@@ -175,18 +176,18 @@ export default function Registr_code() {
           <button
             onClick={() => handleSubmit(code.join(''))}
             disabled={submitting || !code.every((d) => d !== '')}
-            className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white font-bold text-sm transition-all mb-4"
+            className="w-full py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white font-semibold text-sm transition-colors mb-4"
           >
             {submitting ? 'Проверка...' : 'Подтвердить'}
           </button>
 
-          <div className="text-center text-xs text-gray-500">
+          <div className="text-center text-xs text-zinc-500">
             {!canResend ? (
               <span>
-                Отправить повторно через <strong className="text-purple-500">{timeLeft}</strong> сек.
+                Отправить повторно через <strong className="text-violet-600 dark:text-violet-400 tabular-nums">{timeLeft}</strong> сек.
               </span>
             ) : (
-              <button onClick={handleResendCode} className="text-purple-600 dark:text-purple-400 font-semibold hover:underline">
+              <button onClick={handleResendCode} className="text-violet-600 dark:text-violet-400 font-medium hover:underline">
                 Отправить код повторно
               </button>
             )}

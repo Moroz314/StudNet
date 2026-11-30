@@ -108,38 +108,38 @@ export default function WorkspaceEmbeddedChat({ workspace, project, participants
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl overflow-hidden bg-white dark:bg-[#0d101b] border border-gray-200 dark:border-gray-800 shadow-lg flex flex-col h-[520px]">
+      <div className="rounded-xl overflow-hidden bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex flex-col h-[500px]">
         {/* Header */}
-        <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#111524] flex items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-purple-600/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-              <FiMessageSquare size={17} />
+            <div className="w-8 h-8 rounded-lg bg-violet-500/10 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+              <FiMessageSquare size={15} />
             </div>
             <div className="min-w-0">
-              <h4 className="font-bold text-sm text-gray-900 dark:text-white truncate">
+              <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
                 {chat?.name || 'Чат рабочего пространства'}
               </h4>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Живой чат команды • {participants.length} участн.
+              <p className="text-xs text-zinc-500">
+                Командный чат · {participants.length} участн.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {chatId && (
               <>
                 <button
                   onClick={() => dispatch(fetchMessages({ chatId, limit: 40, offset: 0 }))}
-                  className="p-2 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-500 hover:text-purple-500"
+                  className="p-2 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
                   title="Обновить"
                 >
                   <FiRefreshCw size={13} />
                 </button>
                 <button
                   onClick={() => openFullChat(chat)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-medium"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium"
                 >
-                  Полный чат <FiExternalLink size={12} />
+                  Открыть <FiExternalLink size={12} />
                 </button>
               </>
             )}
@@ -148,45 +148,51 @@ export default function WorkspaceEmbeddedChat({ workspace, project, participants
 
         {/* Messages */}
         {!chatId ? (
-          <div className="flex-1 flex items-center justify-center text-sm text-gray-500 p-6">
+          <div className="flex-1 flex items-center justify-center text-xs text-zinc-500 p-6">
             Чат для этого пространства ещё не инициализирован.
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50/40 dark:bg-[#090c14]">
+            <div className="flex-1 overflow-y-auto p-4 space-y-2.5 bg-[#f7f7f9] dark:bg-[#09090b]">
               {loading && messages.length === 0 ? (
-                <div className="text-center text-xs text-gray-400 py-10">Загрузка сообщений...</div>
+                <div className="text-center text-xs text-zinc-500 py-10">Загрузка сообщений...</div>
               ) : messages.length === 0 ? (
-                <div className="text-center text-sm text-gray-500 py-14">
-                  Начните обсуждение задач пространства здесь 👋
+                <div className="text-center text-xs text-zinc-500 py-14">
+                  Сообщений пока нет. Начните обсуждение задач пространства.
                 </div>
               ) : (
                 messages.map((msg) => {
-                  const isMine = String(msg.sender_id) === String(myUserId);
+                  const senderUid = msg.user_id ?? msg.sender_id;
+                  const isMine = String(senderUid) === String(myUserId);
                   const senderName =
-                    msg.sender_name || participantsById[msg.sender_id] || `Участник #${msg.sender_id}`;
+                    msg.sender_name ||
+                    [msg.name, msg.lastname].filter(Boolean).join(' ') ||
+                    msg.username ||
+                    participantsById[senderUid] ||
+                    `Участник #${senderUid}`;
+                  const ts = msg.created_at ?? msg.timestamp;
                   return (
                     <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                       {!isMine && (
-                        <span className="text-[11px] font-medium text-purple-600 dark:text-purple-400 ml-1 mb-0.5">
+                        <span className="text-[11px] font-medium text-zinc-500 ml-1 mb-0.5">
                           {senderName}
                         </span>
                       )}
                       <div
-                        className={`max-w-[80%] px-3.5 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words ${
+                        className={`max-w-[82%] px-3.5 py-2 rounded-xl text-sm whitespace-pre-wrap break-words ${
                           isMine
-                            ? 'bg-purple-600 text-white rounded-br-sm'
-                            : 'bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-bl-sm'
+                            ? 'bg-violet-600 text-white rounded-br-sm'
+                            : 'bg-white dark:bg-[#18181b] text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 rounded-bl-sm'
                         }`}
                       >
-                        {msg.content || (msg.attachments?.length ? `📎 Вложение (${msg.attachments.length})` : '')}
+                        {msg.content || (msg.media_urls?.length || msg.attachments?.length ? `Вложение (${msg.media_urls?.length || msg.attachments?.length})` : '')}
                         <div
-                          className={`text-[10px] mt-1 text-right ${
-                            isMine ? 'text-purple-200' : 'text-gray-400'
+                          className={`text-[10px] font-mono tabular-nums mt-1 text-right ${
+                            isMine ? 'text-violet-200' : 'text-zinc-400'
                           }`}
                         >
-                          {msg.timestamp
-                            ? new Date(msg.timestamp).toLocaleTimeString('ru-RU', {
+                          {ts
+                            ? new Date(ts).toLocaleTimeString('ru-RU', {
                                 hour: '2-digit',
                                 minute: '2-digit',
                               })
@@ -203,21 +209,21 @@ export default function WorkspaceEmbeddedChat({ workspace, project, participants
             {/* Input */}
             <form
               onSubmit={handleSend}
-              className="p-3 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-[#111524] flex items-center gap-2"
+              className="p-3 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] flex items-center gap-2"
             >
               <input
                 type="text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder="Написать в чат команды..."
-                className="flex-1 px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 border border-transparent focus:border-purple-500 text-sm text-gray-900 dark:text-white outline-none"
+                className="flex-1 px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 focus:border-violet-500 text-sm text-zinc-900 dark:text-zinc-100 outline-none"
               />
               <button
                 type="submit"
                 disabled={!text.trim() || sending}
-                className="p-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white transition-colors"
+                className="p-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white transition-colors"
               >
-                <FiSend size={16} />
+                <FiSend size={15} />
               </button>
             </form>
           </>

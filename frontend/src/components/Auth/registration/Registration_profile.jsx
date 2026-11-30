@@ -104,7 +104,7 @@ export default function Registration_profile() {
   };
 
   const inputCls =
-    'w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500';
+    'w-full px-3.5 py-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500';
 
   return (
     <Header>
@@ -122,7 +122,7 @@ export default function Registration_profile() {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Basic */}
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-6 space-y-4">
             <h2 className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <FaUser className="text-purple-500" /> Основная информация
             </h2>
@@ -171,7 +171,7 @@ export default function Registration_profile() {
           </div>
 
           {/* Avatar */}
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
+          <div className="rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-6">
             <h2 className="font-bold text-gray-900 dark:text-white mb-4">Аватар (необязательно)</h2>
             <div className="flex flex-col sm:flex-row items-center gap-5">
               <div className="w-20 h-20 rounded-2xl bg-gray-100 dark:bg-gray-800 overflow-hidden flex items-center justify-center text-gray-400 shrink-0">
@@ -206,7 +206,7 @@ export default function Registration_profile() {
           </div>
 
           {/* Education */}
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-6 space-y-4">
             <h2 className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <FaUniversity className="text-purple-500" /> Образование
             </h2>
@@ -259,7 +259,7 @@ export default function Registration_profile() {
           </div>
 
           {/* Links + Interests + Skills */}
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 space-y-4">
+          <div className="rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-6 space-y-4">
             <h2 className="font-bold text-gray-900 dark:text-white">Соцсети и навыки</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="flex items-center gap-2">

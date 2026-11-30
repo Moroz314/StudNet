@@ -962,7 +962,7 @@ class WorkspaceDoc(Base):
     workspace_id = Column(UUID(as_uuid=True), ForeignKey("project_workspaces.id", ondelete="CASCADE"), nullable=False)
     parent_id = Column(UUID(as_uuid=True), ForeignKey("workspace_docs.id", ondelete="SET NULL"), nullable=True)
     title = Column(String(500), nullable=False)
-    icon = Column(String(32), default="📄")
+    icon = Column(String(32), default="file")
     content = Column(Text, default="")
     tags = Column(ARRAY(String), default=list)
     is_pinned = Column(Boolean, default=False)

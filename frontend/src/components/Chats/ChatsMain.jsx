@@ -10,7 +10,6 @@ export default function ChatsMain() {
   const currentChat = useSelector((state) => state.chat.currentChat);
   const [mobileShowChat, setMobileShowChat] = useState(Boolean(currentChat?.id));
 
-  // Загружаем список чатов при входе в раздел (один раз)
   useEffect(() => {
     dispatch(fetchChats());
   }, [dispatch]);
@@ -24,13 +23,17 @@ export default function ChatsMain() {
   };
 
   return (
-    <Header noPadding>
-      <div className="h-[calc(100dvh-70px)] w-full flex overflow-hidden bg-gray-50 dark:bg-[#0b0d14]">
+    <Header noPadding hideMobileBottomNav={mobileShowChat}>
+      <div
+        className={`${
+          mobileShowChat ? 'h-[calc(100dvh-56px)]' : 'h-[calc(100dvh-56px-64px)] md:h-[calc(100dvh-56px)]'
+        } w-full flex overflow-hidden bg-[#f7f7f9] dark:bg-[#09090b]`}
+      >
         {/* Левая панель списка чатов */}
         <div
           className={`${
             mobileShowChat ? 'hidden lg:flex' : 'flex'
-          } w-full lg:w-[340px] xl:w-[370px] flex-shrink-0 h-full border-r border-gray-200 dark:border-gray-800/80 flex-col min-h-0`}
+          } w-full lg:w-[340px] xl:w-[370px] flex-shrink-0 h-full border-r border-zinc-200 dark:border-zinc-800 flex-col min-h-0`}
         >
           <ListsChats onChatSelect={handleSelectChat} />
         </div>

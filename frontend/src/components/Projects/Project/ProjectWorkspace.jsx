@@ -24,8 +24,12 @@ import {
   FiUsers,
   FiUserPlus,
   FiActivity,
+  FiClock,
+  FiBarChart,
+  FiCheck,
+  FiLock,
+  FiUnlock,
 } from 'react-icons/fi';
-import { FaPoll, FaCheck, FaLock, FaUnlock } from 'react-icons/fa';
 
 import { KanbanBoard } from './KanbanBoard';
 import { DeadlineCalendar } from './DeadlineCalendar';
@@ -432,47 +436,50 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
   const formatPomo = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   return (
-    <div className="max-w-[1600px] mx-auto space-y-5">
+    <div className="max-w-[1600px] mx-auto space-y-4 sm:space-y-5">
       {/* STUDIO HEADER */}
-      <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-4 sm:p-5 shadow-sm">
+      <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Left: Breadcrumb + Title */}
           <div className="min-w-0">
             <button
               onClick={() => navigate(`/projects/${projectId}`)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-600 dark:text-purple-400 hover:underline mb-1"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-violet-600 dark:hover:text-violet-400 transition-colors mb-1"
             >
               <FiArrowLeft size={13} /> {project?.name || 'К проекту'}
             </button>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white truncate">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 truncate">
                 {workspace?.name || 'Рабочее пространство'}
               </h1>
               {workspace?.is_main && (
-                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20">
                   Основное
                 </span>
               )}
             </div>
             {workspace?.description && (
-              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{workspace.description}</p>
+              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 mt-1 line-clamp-2">
+                {workspace.description}
+              </p>
             )}
           </div>
 
-          {/* Right: Pomodoro + Members Stack + Actions */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {/* Mini Pomodoro Widget */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/80">
-              <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400">
-                {pomoMode === 'focus' ? '🍅 Фокус' : '☕ Перерыв'}
+          {/* Right: Focus Timer + Members Stack + Actions */}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Minimalist Focus Timer */}
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800">
+              <FiClock size={13} className="text-violet-600 dark:text-violet-400 shrink-0" />
+              <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+                {pomoMode === 'focus' ? 'Фокус' : 'Перерыв'}
               </span>
-              <span className="font-mono text-xs font-bold text-gray-900 dark:text-white w-11 text-center">
+              <span className="font-mono text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100 w-11 text-center">
                 {formatPomo(pomoSeconds)}
               </span>
               <button
                 onClick={() => setPomoRunning((r) => !r)}
-                className="p-1 rounded-lg bg-purple-600 text-white hover:bg-purple-700"
-                title={pomoRunning ? 'Пауза' : 'Старт Pomodoro'}
+                className="p-1 rounded-md bg-violet-600 text-white hover:bg-violet-700 transition-colors"
+                title={pomoRunning ? 'Пауза' : 'Старт таймера фокуса'}
               >
                 {pomoRunning ? <FiPause size={11} /> : <FiPlay size={11} />}
               </button>
@@ -481,7 +488,7 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
                   setPomoRunning(false);
                   setPomoSeconds(pomoMode === 'focus' ? 25 * 60 : 5 * 60);
                 }}
-                className="p-1 rounded-lg text-gray-500 hover:text-gray-900 dark:hover:text-white"
+                className="p-1 rounded-md text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
                 title="Сбросить"
               >
                 <FiRotateCcw size={11} />
@@ -489,14 +496,14 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
             </div>
 
             {/* Members avatar stack */}
-            <div className="flex items-center -space-x-2">
+            <div className="hidden sm:flex items-center -space-x-1.5">
               {workspaceParticipants.slice(0, 5).map((p) => {
                 const label = [p.name, p.lastname].filter(Boolean).join(' ') || p.username || 'U';
                 return (
                   <div
                     key={p.user_id}
                     title={label}
-                    className="w-8 h-8 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#101423] overflow-hidden"
+                    className="w-8 h-8 rounded-lg bg-zinc-800 dark:bg-zinc-700 text-white text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-[#111114] overflow-hidden"
                   >
                     {p.avatar_url ? (
                       <img src={p.avatar_url} alt={label} className="w-full h-full object-cover" />
@@ -507,7 +514,7 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
                 );
               })}
               {workspaceParticipants.length > 5 && (
-                <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-xs font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#101423]">
+                <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-semibold flex items-center justify-center ring-2 ring-white dark:ring-[#111114]">
                   +{workspaceParticipants.length - 5}
                 </div>
               )}
@@ -521,16 +528,16 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
                     setSelectedInviteIds([]);
                     setShowInviteModal(true);
                   }}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold transition-colors"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold transition-colors"
                 >
-                  <FiUserPlus size={14} /> Участник
+                  <FiUserPlus size={13} /> <span>Участник</span>
                 </button>
                 <button
                   onClick={openSettings}
-                  className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition-colors"
+                  className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 transition-colors"
                   title="Настройки пространства"
                 >
-                  <FiSettings size={16} />
+                  <FiSettings size={15} />
                 </button>
               </>
             )}
@@ -538,7 +545,7 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
         </div>
 
         {/* Studio Navigation Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pt-4 mt-4 border-t border-gray-200 dark:border-gray-800 pb-0.5">
+        <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-3.5 mt-3.5 border-t border-zinc-200 dark:border-zinc-800">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -556,18 +563,18 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors shrink-0 ${
                   active
-                    ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20'
-                    : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800/80 hover:text-gray-900 dark:hover:text-white'
+                    ? 'bg-violet-600 text-white'
+                    : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
                 }`}
               >
-                <Icon size={15} />
+                <Icon size={14} />
                 <span>{tab.label}</span>
                 {badge != null && (
                   <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                      active ? 'bg-white/20 text-white' : 'bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+                    className={`text-[10px] px-1.5 py-0.5 rounded font-mono tabular-nums ${
+                      active ? 'bg-white/20 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
                     }`}
                   >
                     {badge}
@@ -581,133 +588,147 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
 
       {/* TAB 1: STUDIO OVERVIEW */}
       {activeTab === 'overview' && (
-        <div className="space-y-6">
-          {/* Quick Studio Launch Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="space-y-5">
+          {/* Architectural Module Launch Grid (Zero rainbow AI gradients, zero emojis) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <button
               onClick={() => setActiveTab('whiteboard')}
-              className="p-5 rounded-2xl bg-gradient-to-br from-purple-600/15 to-indigo-600/10 border border-purple-500/30 hover:border-purple-500 text-left transition-all hover:-translate-y-0.5 group"
+              className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 text-left group"
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-2xl">🎨</span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-600 dark:text-purple-300">
+              <div className="flex items-center justify-between mb-3.5">
+                <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 group-hover:border-violet-500/40">
+                  <FiLayout size={17} />
+                </div>
+                <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {boardsCount} досок
                 </span>
               </div>
-              <div className="font-bold text-gray-900 dark:text-white group-hover:text-purple-500">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400">
                 Интерактивная доска
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Стикеры, схемы, архитектура, стрелки и PNG-экспорт
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                Архитектурные схемы, стикеры, связи и экспорт в PNG
               </p>
             </button>
 
             <button
               onClick={() => setActiveTab('docs')}
-              className="p-5 rounded-2xl bg-gradient-to-br from-blue-600/15 to-cyan-600/10 border border-blue-500/30 hover:border-blue-500 text-left transition-all hover:-translate-y-0.5 group"
+              className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 text-left group"
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-2xl">📘</span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-600 dark:text-blue-300">
+              <div className="flex items-center justify-between mb-3.5">
+                <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 group-hover:border-violet-500/40">
+                  <FiBookOpen size={17} />
+                </div>
+                <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {docsCount} док.
                 </span>
               </div>
-              <div className="font-bold text-gray-900 dark:text-white group-hover:text-blue-500">
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400">
                 База знаний (Wiki)
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                ТЗ, заметки созвонов и спецификации в Markdown
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                Технические задания, спецификации и протоколы в Markdown
               </p>
             </button>
 
             <button
               onClick={() => setActiveTab('kanban')}
-              className="p-5 rounded-2xl bg-gradient-to-br from-emerald-600/15 to-teal-600/10 border border-emerald-500/30 hover:border-emerald-500 text-left transition-all hover:-translate-y-0.5 group"
+              className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 text-left group"
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-2xl">✅</span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-300">
+              <div className="flex items-center justify-between mb-3.5">
+                <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 group-hover:border-violet-500/40">
+                  <FiCheckSquare size={17} />
+                </div>
+                <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {taskStats.pct}% готово
                 </span>
               </div>
-              <div className="font-bold text-gray-900 dark:text-white group-hover:text-emerald-500">
-                Канбан и Задачи ({taskStats.total})
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400">
+                Канбан и задачи ({taskStats.total})
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                В работе: {taskStats.inProgress} • Просрочено: {taskStats.overdue}
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                В работе: {taskStats.inProgress} · Просрочено: {taskStats.overdue}
               </p>
+              <div className="mt-3 h-1 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-violet-600 transition-all duration-300"
+                  style={{ width: `${taskStats.pct}%` }}
+                />
+              </div>
             </button>
 
             <button
               onClick={() => setActiveTab('code')}
-              className="p-5 rounded-2xl bg-gradient-to-br from-amber-600/15 to-orange-600/10 border border-amber-500/30 hover:border-amber-500 text-left transition-all hover:-translate-y-0.5 group"
+              className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 text-left group"
             >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-2xl">💻</span>
-                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300">
+              <div className="flex items-center justify-between mb-3.5">
+                <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 group-hover:border-violet-500/40">
+                  <FiCode size={17} />
+                </div>
+                <span className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
                   {(workspace?.github_links || []).length} репо
                 </span>
               </div>
-              <div className="font-bold text-gray-900 dark:text-white group-hover:text-amber-500">
-                Код, GitHub и Сниппеты
+              <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400">
+                Код, GitHub и сниппеты
               </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Просмотр веток, коммитов и командная база сниппетов
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1 leading-relaxed">
+                Дерево репозитория, история коммитов и база фрагментов кода
               </p>
             </button>
           </div>
 
-          {/* Overview Main 3-Column Bento Grid */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Overview 3-Column Bento Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5">
             {/* Team Polls */}
-            <div className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 space-y-4">
+            <div className="lg:col-span-5 p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                  <FaPoll className="text-purple-500" /> Командные голосования
+                <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                  <FiBarChart className="text-zinc-500" size={15} /> Командные голосования
                 </h3>
                 <button
                   onClick={() => setShowPollModal(true)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold"
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium transition-colors"
                 >
                   <FiPlus size={13} /> Опрос
                 </button>
               </div>
 
               {polls.length === 0 ? (
-                <div className="py-8 text-center text-sm text-gray-500">
-                  Создайте быстрый опрос, чтобы выбрать стек, дизайн или время созвона с командой.
+                <div className="py-8 text-center text-xs text-zinc-500">
+                  Создайте голосование для согласования архитектуры, стека или графика встреч.
                 </div>
               ) : (
-                <div className="space-y-4 max-h-[420px] overflow-y-auto pr-1">
+                <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                   {polls.map((poll) => {
                     const totalVotes = (poll.options || []).reduce((acc, o) => acc + (o.votes?.length || 0), 0);
                     return (
                       <div
                         key={poll.id}
-                        className="p-4 rounded-xl bg-gray-50 dark:bg-[#131829] border border-gray-200 dark:border-gray-800 space-y-2.5"
+                        className="p-3.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 space-y-2.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <h4 className="font-bold text-sm text-gray-900 dark:text-white">{poll.question}</h4>
-                            <p className="text-[11px] text-gray-500">
-                              {poll.creator_name || 'Участник'} • {totalVotes} голос(ов)
-                              {poll.is_closed ? ' • Закрыт' : ''}
+                            <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">{poll.question}</h4>
+                            <p className="text-[11px] text-zinc-500 tabular-nums mt-0.5">
+                              {poll.creator_name || 'Участник'} · {totalVotes} голос(ов)
+                              {poll.is_closed ? ' · Закрыт' : ''}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               onClick={() => handleToggleClosePoll(poll.id)}
-                              className="p-1.5 text-gray-400 hover:text-purple-500"
+                              className="p-1.5 text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                               title={poll.is_closed ? 'Открыть голосование' : 'Закрыть голосование'}
                             >
-                              {poll.is_closed ? <FaUnlock size={11} /> : <FaLock size={11} />}
+                              {poll.is_closed ? <FiUnlock size={13} /> : <FiLock size={13} />}
                             </button>
                             <button
                               onClick={() => handleDeletePoll(poll.id)}
-                              className="p-1.5 text-gray-400 hover:text-red-500"
+                              className="p-1.5 text-zinc-400 hover:text-red-500"
                               title="Удалить"
                             >
-                              <FiTrash2 size={12} />
+                              <FiTrash2 size={13} />
                             </button>
                           </div>
                         </div>
@@ -722,22 +743,22 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
                                 key={opt.id}
                                 disabled={poll.is_closed}
                                 onClick={() => handleVotePoll(poll.id, opt.id)}
-                                className={`relative w-full overflow-hidden rounded-xl border p-2.5 text-left transition-all ${
+                                className={`relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left transition-colors ${
                                   voted
-                                    ? 'border-purple-500 bg-purple-500/10'
-                                    : 'border-gray-200 dark:border-gray-700 hover:border-purple-400 bg-white dark:bg-gray-900'
+                                    ? 'border-violet-500/60 bg-violet-500/5'
+                                    : 'border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 bg-white dark:bg-[#111114]'
                                 } disabled:cursor-default`}
                               >
                                 <div
-                                  className="absolute inset-y-0 left-0 bg-purple-500/15 transition-all duration-500"
+                                  className="absolute inset-y-0 left-0 bg-violet-500/12 transition-all duration-300"
                                   style={{ width: `${pct}%` }}
                                 />
                                 <div className="relative flex items-center justify-between gap-2 text-xs">
-                                  <span className="font-medium text-gray-900 dark:text-white flex items-center gap-1.5">
-                                    {voted && <FaCheck className="text-purple-500" size={10} />}
+                                  <span className="font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                                    {voted && <FiCheck className="text-violet-600 dark:text-violet-400 shrink-0" size={12} />}
                                     {opt.text}
                                   </span>
-                                  <span className="font-mono text-[11px] text-gray-500">
+                                  <span className="font-mono text-[11px] tabular-nums text-zinc-500 shrink-0">
                                     {votes.length} ({pct}%)
                                   </span>
                                 </div>
@@ -753,25 +774,25 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
             </div>
 
             {/* Activity Feed */}
-            <div className="lg:col-span-4 p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 space-y-4">
-              <h3 className="text-base font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <FiActivity className="text-emerald-500" /> Лента активности
+            <div className="lg:col-span-4 p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 space-y-4">
+              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                <FiActivity className="text-zinc-500" size={15} /> Журнал активности
               </h3>
               {activity.length === 0 ? (
-                <p className="text-sm text-gray-500 py-8 text-center">
-                  Действия команды (доски, документы, сниппеты, опросы) появятся здесь.
+                <p className="text-xs text-zinc-500 py-8 text-center">
+                  Изменения досок, документов, сниппетов и голосований появятся здесь.
                 </p>
               ) : (
                 <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                   {activity.map((act) => (
                     <div key={act.id} className="flex items-start gap-2.5 text-xs">
-                      <div className="w-2 h-2 rounded-full bg-purple-500 mt-1.5 shrink-0" />
+                      <div className="w-1.5 h-1.5 rounded-full bg-violet-500 mt-1.5 shrink-0" />
                       <div className="min-w-0">
-                        <div className="text-gray-800 dark:text-gray-200">
+                        <div className="text-zinc-800 dark:text-zinc-200">
                           <span className="font-semibold">{act.user_name || 'Участник'}</span>{' '}
-                          <span className="text-gray-600 dark:text-gray-400">{act.summary}</span>
+                          <span className="text-zinc-600 dark:text-zinc-400">{act.summary}</span>
                         </div>
-                        <div className="text-[10px] text-gray-400 mt-0.5">
+                        <div className="text-[11px] font-mono text-zinc-400 tabular-nums mt-0.5">
                           {act.created_at ? new Date(act.created_at).toLocaleString('ru-RU') : ''}
                         </div>
                       </div>
@@ -782,7 +803,7 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
             </div>
 
             {/* External Links */}
-            <div className="lg:col-span-3 p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+            <div className="lg:col-span-3 p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
               <LinksSection
                 links={workspace?.links || []}
                 onAddLink={() => setShowLinkModal(true)}
@@ -1167,7 +1188,7 @@ export default function ProjectWorkspace({ workspace, project, tasks = [] }) {
                         <div className="text-sm font-semibold text-gray-900 dark:text-white">{fullName}</div>
                         <div className="text-xs text-gray-500">@{pp.username}</div>
                       </div>
-                      {selected && <FaCheck className="text-purple-500" />}
+                      {selected && <FiCheck className="text-violet-600 dark:text-violet-400" size={14} />}
                     </button>
                   );
                 })

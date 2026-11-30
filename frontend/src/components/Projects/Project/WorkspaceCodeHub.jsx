@@ -513,9 +513,9 @@ export default function WorkspaceCodeHub({ projectId, workspaceId, workspace }) 
             )
           ) : (
             /* Repo Explorer */
-            <div className="rounded-2xl overflow-hidden bg-white dark:bg-[#0d101b] border border-gray-200 dark:border-gray-800 shadow-lg">
+            <div className="rounded-xl overflow-hidden bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
               {/* Repo Top Bar */}
-              <div className="p-4 border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#111524] flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <button
                     onClick={() => {

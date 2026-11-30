@@ -1,6 +1,6 @@
 from ....database.repositories.base_repository import BaseRepository
 from ....database.models import *
-from sqlalchemy import and_, or_, exists, func, update, cast
+from sqlalchemy import and_, or_, exists, func, update, cast, case
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, joinedload, selectinload
 from typing import List, Optional, Dict, Tuple
@@ -511,7 +511,7 @@ class MessageRepository(BaseRepository):
         if message.user_id == user_id:
             return True
 
-        existing_read_by = dict(message.read_by or {})
+        existing_read_by = dict(message.read_by) if isinstance(message.read_by, dict) else {}
         if user_key in existing_read_by:
             return True
 
@@ -554,8 +554,7 @@ class MessageRepository(BaseRepository):
             return False
 
         user_key = str(user_id)
-        current_time = datetime.now(UTC)
-        current_time_iso = current_time.isoformat()
+        current_time_iso = datetime.now(UTC).isoformat()
 
         user_info = (
             self.session.query(UserProfile.username, FileMetadata.s3_key)
@@ -564,18 +563,24 @@ class MessageRepository(BaseRepository):
             .first()
         )
 
-        if not user_info:
-            return False
+        username = user_info[0] if user_info else f'user_{user_id}'
+        avatar_key = user_info[1] if user_info else ''
 
-        username, avatar_key = user_info
-
-        new_read_entry = json.dumps({
+        # Pass a native dict directly into cast(..., JSONB) — NEVER json.dumps(),
+        # otherwise SQLAlchemy double-encodes it into a JSONB string scalar and
+        # PostgreSQL's `||` turns read_by into a JSONB array instead of merging keys!
+        new_read_entry = {
             user_key: {
                 'username': username or f'user_{user_id}',
                 'avatar': avatar_key or '',
                 'read_at': current_time_iso
             }
-        })
+        }
+
+        safe_existing = case(
+            (and_(Message.read_by.is_not(None), func.jsonb_typeof(Message.read_by) == 'object'), Message.read_by),
+            else_=cast({}, JSONB)
+        )
 
         stmt = (
             update(Message)
@@ -583,11 +588,15 @@ class MessageRepository(BaseRepository):
                 and_(
                     Message.chat_id == chat_id,
                     Message.user_id != user_id,
-                    or_(Message.read_by.is_(None), ~Message.read_by.has_key(user_key))
+                    or_(
+                        Message.read_by.is_(None),
+                        func.jsonb_typeof(Message.read_by) != 'object',
+                        ~Message.read_by.has_key(user_key)
+                    )
                 )
             )
             .values(
-                read_by=func.coalesce(Message.read_by, cast('{}', JSONB)).op('||')(cast(new_read_entry, JSONB))
+                read_by=safe_existing.op('||')(cast(new_read_entry, JSONB))
             )
         )
 

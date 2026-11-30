@@ -556,6 +556,7 @@ class RelationShipService:
         return {
             "user_id": other_user_id,
             "status": status_value,
+            "action_user_id": relationship.action_user_id if relationship else None,
             "is_blocked": is_blocked,
             "can_send_request": can_send_request
         }

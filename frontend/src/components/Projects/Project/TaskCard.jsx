@@ -1,15 +1,23 @@
 import React from 'react';
-import { FaClock, FaComment, FaEdit, FaTrash, FaCheckSquare, FaFire } from 'react-icons/fa';
-import { MdCheckCircle, MdPriorityHigh, MdLightbulbOutline } from 'react-icons/md';
+import { FiClock, FiMessageSquare, FiEdit2, FiTrash2, FiCheckSquare, FiAlertCircle, FiBookmark, FiCheckCircle } from 'react-icons/fi';
 
 const PRIORITY_META = {
-  low: { label: 'Низкий', badge: 'bg-slate-500/15 text-slate-600 dark:text-slate-300', bar: 'bg-slate-400' },
-  medium: { label: 'Средний', badge: 'bg-blue-500/15 text-blue-600 dark:text-blue-300', bar: 'bg-blue-500' },
-  high: { label: 'Высокий', badge: 'bg-orange-500/15 text-orange-600 dark:text-orange-300', bar: 'bg-orange-500' },
-  urgent: { label: 'Срочный', badge: 'bg-red-500/15 text-red-600 dark:text-red-300', bar: 'bg-red-500' },
+  low: { label: 'Низкий', badge: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/20', bar: 'bg-zinc-400' },
+  medium: { label: 'Средний', badge: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/20', bar: 'bg-blue-500' },
+  high: { label: 'Высокий', badge: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20', bar: 'bg-amber-500' },
+  urgent: { label: 'Срочный', badge: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20', bar: 'bg-red-500' },
 };
 
-const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDragStart }) => {
+const TaskCard = ({
+  task,
+  participantsMap = {},
+  columns = [],
+  onClick,
+  onEdit,
+  onDelete,
+  onStatusChange,
+  onDragStart,
+}) => {
   const priority = PRIORITY_META[task.priority] || PRIORITY_META.medium;
   const isClosed = task.status === 'done' || task.status === 'cancelled';
   const isOverdue = !isClosed && (task.is_overdue || (task.deadline && new Date(task.deadline) < new Date()));
@@ -21,9 +29,9 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
   const assignees = Array.isArray(task.assignees) ? task.assignees : [];
 
   const getTypeIcon = () => {
-    if (task.task_type === 'idea') return <MdLightbulbOutline className="w-4 h-4 text-blue-500 shrink-0" />;
-    if (task.task_type === 'urgent_task') return <MdPriorityHigh className="w-4 h-4 text-red-500 shrink-0" />;
-    return <MdCheckCircle className="w-4 h-4 text-emerald-500 shrink-0" />;
+    if (task.task_type === 'idea') return <FiBookmark className="w-3.5 h-3.5 text-blue-500 shrink-0" />;
+    if (task.task_type === 'urgent_task') return <FiAlertCircle className="w-3.5 h-3.5 text-red-500 shrink-0" />;
+    return <FiCheckCircle className="w-3.5 h-3.5 text-emerald-500 shrink-0" />;
   };
 
   return (
@@ -35,10 +43,8 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
         onDragStart?.(task);
       }}
       onClick={onClick}
-      className={`relative overflow-hidden bg-white dark:bg-[#141828] rounded-xl border p-3.5 hover:border-purple-500/70 hover:shadow-md transition-all cursor-grab active:cursor-grabbing group ${
-        isOverdue
-          ? 'border-red-500/50 dark:border-red-500/40'
-          : 'border-gray-200 dark:border-gray-800'
+      className={`relative overflow-hidden bg-white dark:bg-[#111114] rounded-xl border p-3.5 hover:border-violet-500/60 transition-colors cursor-pointer md:cursor-grab md:active:cursor-grabbing group ${
+        isOverdue ? 'border-red-500/50 dark:border-red-500/40' : 'border-zinc-200 dark:border-zinc-800'
       }`}
     >
       {/* Left priority indicator */}
@@ -48,35 +54,36 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
       <div className="flex items-center justify-between gap-2 mb-2 pl-1">
         <div className="flex items-center gap-1.5">
           {getTypeIcon()}
-          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full flex items-center gap-1 ${priority.badge}`}>
-            {task.priority === 'urgent' && <FaFire size={9} />}
+          <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${priority.badge}`}>
             {priority.label}
           </span>
         </div>
 
-        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div className="flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
           {onEdit && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onEdit(task);
               }}
-              className="p-1 rounded-lg text-gray-400 hover:text-purple-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="p-1.5 rounded-md text-zinc-400 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"
               title="Редактировать"
             >
-              <FaEdit size={12} />
+              <FiEdit2 size={13} />
             </button>
           )}
           {onDelete && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete(task);
               }}
-              className="p-1 rounded-lg text-gray-400 hover:text-red-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="p-1.5 rounded-md text-zinc-400 hover:text-red-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
               title="Удалить"
             >
-              <FaTrash size={11} />
+              <FiTrash2 size={13} />
             </button>
           )}
         </div>
@@ -86,15 +93,15 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
       <h4
         className={`font-semibold text-sm mb-1.5 pl-1 line-clamp-2 ${
           task.status === 'done'
-            ? 'line-through text-gray-400 dark:text-gray-500'
-            : 'text-gray-900 dark:text-white'
+            ? 'line-through text-zinc-400 dark:text-zinc-500'
+            : 'text-zinc-900 dark:text-zinc-100'
         }`}
       >
         {task.title}
       </h4>
 
       {task.description && (
-        <p className="text-gray-500 dark:text-gray-400 text-xs mb-2.5 pl-1 line-clamp-2">{task.description}</p>
+        <p className="text-zinc-500 dark:text-zinc-400 text-xs mb-2.5 pl-1 line-clamp-2">{task.description}</p>
       )}
 
       {/* Tags */}
@@ -103,28 +110,28 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
           {tags.slice(0, 3).map((tag, idx) => (
             <span
               key={idx}
-              className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-300"
+              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#18181b] text-zinc-600 dark:text-zinc-400"
             >
               #{tag}
             </span>
           ))}
-          {tags.length > 3 && <span className="text-[10px] text-gray-400">+{tags.length - 3}</span>}
+          {tags.length > 3 && <span className="text-[10px] text-zinc-400">+{tags.length - 3}</span>}
         </div>
       )}
 
       {/* Checklist mini progress */}
       {checklist.length > 0 && (
         <div className="mb-2.5 pl-1">
-          <div className="flex items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 mb-1">
+          <div className="flex items-center justify-between text-[11px] text-zinc-500 dark:text-zinc-400 mb-1 tabular-nums">
             <span className="flex items-center gap-1">
-              <FaCheckSquare size={10} className={checklistDone === checklist.length ? 'text-emerald-500' : ''} />
+              <FiCheckSquare size={11} className={checklistDone === checklist.length ? 'text-emerald-500' : ''} />
               Подзадачи
             </span>
-            <span>
+            <span className="font-mono">
               {checklistDone}/{checklist.length}
             </span>
           </div>
-          <div className="h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+          <div className="h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
             <div
               className="h-full bg-emerald-500 rounded-full transition-all"
               style={{ width: `${Math.round((checklistDone / checklist.length) * 100)}%` }}
@@ -133,28 +140,46 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
         </div>
       )}
 
+      {/* Mobile One-Tap Status Switcher (replaces HTML5 Drag-and-Drop on touch screens) */}
+      {onStatusChange && columns.length > 0 && (
+        <div className="md:hidden mb-2.5 pl-1" onClick={(e) => e.stopPropagation()}>
+          <label className="sr-only">Переместить статус</label>
+          <select
+            value={task.status}
+            onChange={(e) => onStatusChange(task, e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-200 outline-none focus:border-violet-500"
+          >
+            {columns.map((c) => (
+              <option key={c.id} value={c.id}>
+                Статус: {c.title}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Footer: Deadline, Hours, Comments, Assignees */}
-      <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-800/80 pl-1 text-[11px] text-gray-500 dark:text-gray-400">
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-zinc-100 dark:border-zinc-800 pl-1 text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
         <div className="flex items-center gap-2.5 flex-wrap">
           {task.deadline && (
             <span
-              className={`flex items-center gap-1 font-medium ${
+              className={`flex items-center gap-1 font-mono text-[10px] ${
                 isOverdue ? 'text-red-500 font-semibold' : ''
               }`}
               title={isOverdue ? 'Дедлайн просрочен' : 'Дедлайн'}
             >
-              <FaClock size={10} />
+              <FiClock size={10} />
               {new Date(task.deadline).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}
             </span>
           )}
           {(task.estimated_hours > 0 || task.actual_hours > 0) && (
-            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-gray-100 dark:bg-gray-800">
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-[#18181b]">
               {task.actual_hours || 0}/{task.estimated_hours || 0}ч
             </span>
           )}
           {commentsCount > 0 && (
-            <span className="flex items-center gap-1">
-              <FaComment size={10} />
+            <span className="flex items-center gap-1 font-mono text-[10px]">
+              <FiMessageSquare size={10} />
               {commentsCount}
             </span>
           )}
@@ -173,7 +198,7 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
                 <div
                   key={uid}
                   title={label}
-                  className="w-6 h-6 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#141828] overflow-hidden"
+                  className="w-6 h-6 rounded-full bg-zinc-900 dark:bg-violet-600/30 text-white dark:text-violet-200 text-[9px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-[#111114] overflow-hidden"
                 >
                   {p?.avatar_url ? (
                     <img src={p.avatar_url} alt={label} className="w-full h-full object-cover" />
@@ -184,7 +209,7 @@ const TaskCard = ({ task, participantsMap = {}, onClick, onEdit, onDelete, onDra
               );
             })}
             {assignees.length > 3 && (
-              <div className="w-6 h-6 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#141828]">
+              <div className="w-6 h-6 rounded-full bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-200 text-[9px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-[#111114]">
                 +{assignees.length - 3}
               </div>
             )}

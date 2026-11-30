@@ -38,9 +38,9 @@ def _board_template_data(template: str) -> Dict[str, Any]:
         return {
             "grid": "dots",
             "elements": [
-                {"id": "f1", "type": "frame", "x": 60, "y": 60, "w": 360, "h": 340, "text": "💡 Идеи и гипотезы", "fill": "rgba(139,92,246,0.08)", "stroke": "#8b5cf6"},
-                {"id": "f2", "type": "frame", "x": 460, "y": 60, "w": 360, "h": 340, "text": "🚀 Взять в MVP", "fill": "rgba(16,185,129,0.08)", "stroke": "#10b981"},
-                {"id": "f3", "type": "frame", "x": 860, "y": 60, "w": 360, "h": 340, "text": "⚠️ Риски и вопросы", "fill": "rgba(245,158,11,0.08)", "stroke": "#f59e0b"},
+                {"id": "f1", "type": "frame", "x": 60, "y": 60, "w": 360, "h": 340, "text": "Идеи и гипотезы", "fill": "rgba(139,92,246,0.08)", "stroke": "#8b5cf6"},
+                {"id": "f2", "type": "frame", "x": 460, "y": 60, "w": 360, "h": 340, "text": "Взять в MVP", "fill": "rgba(16,185,129,0.08)", "stroke": "#10b981"},
+                {"id": "f3", "type": "frame", "x": 860, "y": 60, "w": 360, "h": 340, "text": "Риски и вопросы", "fill": "rgba(245,158,11,0.08)", "stroke": "#f59e0b"},
                 {"id": "s1", "type": "sticky", "x": 90, "y": 130, "w": 150, "h": 120, "text": "Главная фича для пользователя", "fill": "#fef08a", "textColor": "#1f2937"},
                 {"id": "s2", "type": "sticky", "x": 255, "y": 150, "w": 145, "h": 120, "text": "Интеграция с Telegram / API", "fill": "#bfdbfe", "textColor": "#1f2937"},
                 {"id": "s3", "type": "sticky", "x": 495, "y": 135, "w": 160, "h": 120, "text": "Быстрая регистрация + онбординг", "fill": "#bbf7d0", "textColor": "#1f2937"},
@@ -81,10 +81,10 @@ def _board_template_data(template: str) -> Dict[str, Any]:
         return {
             "grid": "dots",
             "elements": [
-                {"id": "sw1", "type": "frame", "x": 80, "y": 60, "w": 360, "h": 240, "text": "💪 Strengths (Сильные стороны)", "fill": "rgba(16,185,129,0.1)", "stroke": "#10b981"},
-                {"id": "sw2", "type": "frame", "x": 460, "y": 60, "w": 360, "h": 240, "text": "🔻 Weaknesses (Слабые стороны)", "fill": "rgba(239,68,68,0.1)", "stroke": "#ef4444"},
-                {"id": "sw3", "type": "frame", "x": 80, "y": 320, "w": 360, "h": 240, "text": "🌟 Opportunities (Возможности)", "fill": "rgba(59,130,246,0.1)", "stroke": "#3b82f6"},
-                {"id": "sw4", "type": "frame", "x": 460, "y": 320, "w": 360, "h": 240, "text": "⚡ Threats (Угрозы)", "fill": "rgba(245,158,11,0.1)", "stroke": "#f59e0b"},
+                {"id": "sw1", "type": "frame", "x": 80, "y": 60, "w": 360, "h": 240, "text": "Strengths (Сильные стороны)", "fill": "rgba(16,185,129,0.1)", "stroke": "#10b981"},
+                {"id": "sw2", "type": "frame", "x": 460, "y": 60, "w": 360, "h": 240, "text": "Weaknesses (Слабые стороны)", "fill": "rgba(239,68,68,0.1)", "stroke": "#ef4444"},
+                {"id": "sw3", "type": "frame", "x": 80, "y": 320, "w": 360, "h": 240, "text": "Opportunities (Возможности)", "fill": "rgba(59,130,246,0.1)", "stroke": "#3b82f6"},
+                {"id": "sw4", "type": "frame", "x": 460, "y": 320, "w": 360, "h": 240, "text": "Threats (Угрозы)", "fill": "rgba(245,158,11,0.1)", "stroke": "#f59e0b"},
                 {"id": "sws1", "type": "sticky", "x": 110, "y": 125, "w": 150, "h": 110, "text": "Сильная техническая команда", "fill": "#bbf7d0", "textColor": "#1f2937"},
                 {"id": "sws2", "type": "sticky", "x": 490, "y": 125, "w": 150, "h": 110, "text": "Ограниченный бюджет", "fill": "#fecaca", "textColor": "#1f2937"},
             ],
@@ -93,7 +93,7 @@ def _board_template_data(template: str) -> Dict[str, Any]:
         return {
             "grid": "dots",
             "elements": [
-                {"id": "m0", "type": "ellipse", "x": 420, "y": 210, "w": 200, "h": 95, "text": "🎯 Идея проекта", "fill": "#6d28d9", "stroke": "#c4b5fd", "textColor": "#ffffff"},
+                {"id": "m0", "type": "ellipse", "x": 420, "y": 210, "w": 200, "h": 95, "text": "Идея проекта", "fill": "#6d28d9", "stroke": "#c4b5fd", "textColor": "#ffffff"},
                 {"id": "m1", "type": "rect", "x": 110, "y": 100, "w": 170, "h": 65, "text": "Аудитория", "fill": "#1e3a8a", "stroke": "#60a5fa", "textColor": "#ffffff"},
                 {"id": "m2", "type": "rect", "x": 110, "y": 330, "w": 170, "h": 65, "text": "Монетизация", "fill": "#065f46", "stroke": "#34d399", "textColor": "#ffffff"},
                 {"id": "m3", "type": "rect", "x": 760, "y": 100, "w": 170, "h": 65, "text": "Технологии", "fill": "#701a75", "stroke": "#f0abfc", "textColor": "#ffffff"},
@@ -184,7 +184,7 @@ def _doc_template_content(template: Optional[str]) -> str:
 """,
         "onboarding": """# Онбординг нового участника
 
-Добро пожаловать в команду! 🚀
+Добро пожаловать в команду.
 
 ## Первый день
 - [ ] Склонировать репозиторий и запустить `docker compose up --build`
@@ -370,7 +370,7 @@ class WorkspaceStudioService:
             workspace_id=workspace_id,
             parent_id=data.parent_id,
             title=data.title.strip(),
-            icon=data.icon or "📄",
+            icon=data.icon or "file",
             content=content,
             tags=list(data.tags or []),
             is_pinned=bool(data.is_pinned),
@@ -440,7 +440,7 @@ class WorkspaceStudioService:
             workspace_id=d.workspace_id,
             parent_id=d.parent_id,
             title=d.title,
-            icon=d.icon or "📄",
+            icon=d.icon or "file",
             content=d.content or "",
             tags=list(d.tags or []),
             is_pinned=bool(d.is_pinned),

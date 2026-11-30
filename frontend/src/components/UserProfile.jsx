@@ -8,15 +8,19 @@ import {
   FaInstagram,
   FaUniversity,
   FaBook,
-  FaCode,
   FaGraduationCap,
-  FaUserPlus,
-  FaUserCheck,
-  FaUserTimes,
-  FaCommentDots,
-  FaBan,
-  FaGlobe,
 } from 'react-icons/fa';
+import {
+  FiCode,
+  FiUserPlus,
+  FiUserCheck,
+  FiUserX,
+  FiMessageSquare,
+  FiSlash,
+  FiGlobe,
+  FiArrowRight,
+  FiLayers,
+} from 'react-icons/fi';
 import Header from '../ui/Header';
 import { fetchViewedProfile, clearViewedProfile } from '../store/slices/viewedProfile';
 import { createChat, setCurrentChat } from '../store/slices/chatSlice';
@@ -43,7 +47,10 @@ export default function UserProfile() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
-  const userId = urlUserId || location.state?.userId || (typeof location.state === 'number' || typeof location.state === 'string' ? location.state : null);
+  const userId =
+    urlUserId ||
+    location.state?.userId ||
+    (typeof location.state === 'number' || typeof location.state === 'string' ? location.state : null);
 
   const { profile: myProfile } = useSelector((state) => state.profile);
   const myUserId = myProfile?.user_id || myProfile?.id;
@@ -58,7 +65,7 @@ export default function UserProfile() {
   const [relMessage, setRelMessage] = useState('');
 
   const isOwnProfile = userId && myUserId && String(userId) === String(myUserId);
-  const isOnline = Boolean(userId && onlineUsers[Number(userId)]);
+  const isOnline = Boolean(userId && onlineUsers[String(userId)] === 'online');
 
   const loadRelationship = useCallback(async () => {
     if (!userId || isOwnProfile) return;
@@ -131,8 +138,8 @@ export default function UserProfile() {
     return (
       <Header>
         <div className="py-20 text-center">
-          <div className="w-10 h-10 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm text-gray-500">Загрузка профиля...</p>
+          <div className="w-8 h-8 border-2 border-violet-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-zinc-500">Загрузка профиля...</p>
         </div>
       </Header>
     );
@@ -141,12 +148,12 @@ export default function UserProfile() {
   if (error || !profile) {
     return (
       <Header>
-        <div className="max-w-md mx-auto mt-14 p-8 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-center">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Профиль не найден</h2>
+        <div className="max-w-md mx-auto mt-14 p-8 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-center">
+          <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-2">Профиль не найден</h2>
           <p className="text-sm text-red-500 mb-6">{error ? formatApiError(error) : 'Пользователь не существует'}</p>
           <button
             onClick={() => navigate(-1)}
-            className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-sm font-semibold"
+            className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium"
           >
             Вернуться назад
           </button>
@@ -161,18 +168,19 @@ export default function UserProfile() {
   const socials = parseSocialLinks(profile.links);
 
   const statusType = relStatus?.status || 'none';
+  const isFriend = statusType === 'friend' || statusType === 'accepted';
   const isIncoming = statusType === 'pending' && String(relStatus?.action_user_id) === String(userId);
   const isOutgoing = statusType === 'pending' && !isIncoming;
 
   return (
     <Header>
-      <div className="max-w-6xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-5">
         {/* Main Profile Card */}
-        <div className="rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 sm:p-8 shadow-sm">
+        <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5 sm:p-7">
           <div className="flex flex-col lg:flex-row items-start justify-between gap-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 flex-1 min-w-0">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 flex-1 min-w-0">
               <div className="relative shrink-0">
-                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-3xl font-bold flex items-center justify-center overflow-hidden ring-4 ring-purple-500/20 shadow-lg">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-zinc-900 dark:bg-violet-600/20 border border-zinc-200 dark:border-violet-500/30 text-white dark:text-violet-300 text-2xl font-bold flex items-center justify-center overflow-hidden">
                   {avatar && !avatarError ? (
                     <img
                       src={avatar}
@@ -186,71 +194,99 @@ export default function UserProfile() {
                 </div>
                 {isOnline && (
                   <span
-                    className="absolute bottom-1 right-1 w-5 h-5 rounded-full bg-emerald-500 ring-4 ring-white dark:ring-[#101423]"
+                    className="absolute bottom-1 right-1 w-4 h-4 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#111114]"
                     title="В сети"
                   />
                 )}
               </div>
 
-              <div className="flex-1 min-w-0 space-y-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">{fullName}</h1>
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">{fullName}</h1>
                   {profile.username && (
-                    <span className="px-3 py-1 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs font-semibold">
+                    <span className="px-2.5 py-0.5 rounded-md bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-mono">
                       @{profile.username}
                     </span>
                   )}
                   {isOnline && (
-                    <span className="text-xs font-semibold text-emerald-500">● в сети</span>
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" /> в сети
+                    </span>
                   )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
                   {profile.university && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <FaUniversity className="text-purple-500" /> {profile.university}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200/70 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      <FaUniversity className="text-violet-600 dark:text-violet-400" size={12} /> {profile.university}
                     </span>
                   )}
                   {profile.faculty && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <FaGraduationCap className="text-indigo-500" /> {profile.faculty}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200/70 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      <FaGraduationCap className="text-zinc-500 dark:text-zinc-400" size={12} /> {profile.faculty}
                     </span>
                   )}
                   {profile.course ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <FaBook className="text-blue-500" /> {profile.course} курс
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200/70 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      <FaBook className="text-zinc-500 dark:text-zinc-400" size={11} /> {profile.course} курс
                     </span>
                   ) : null}
                 </div>
 
                 {profile.info && (
-                  <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed max-w-2xl">{profile.info}</p>
+                  <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-2xl">{profile.info}</p>
                 )}
 
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex items-center gap-2 pt-1">
                   {socials.github && (
-                    <a href={socials.github} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:text-purple-500">
-                      <FaGithub size={18} />
+                    <a
+                      href={socials.github}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:border-violet-500"
+                    >
+                      <FaGithub size={16} />
                     </a>
                   )}
                   {socials.telegram && (
-                    <a href={socials.telegram} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-sky-500">
-                      <FaTelegram size={18} />
+                    <a
+                      href={socials.telegram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sky-600 dark:text-sky-400 hover:border-violet-500"
+                    >
+                      <FaTelegram size={16} />
                     </a>
                   )}
                   {socials.vk && (
-                    <a href={socials.vk} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-blue-500">
-                      <FaVk size={18} />
+                    <a
+                      href={socials.vk}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-blue-600 dark:text-blue-400 hover:border-violet-500"
+                    >
+                      <FaVk size={16} />
                     </a>
                   )}
                   {socials.instagram && (
-                    <a href={socials.instagram} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-pink-500">
-                      <FaInstagram size={18} />
+                    <a
+                      href={socials.instagram}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-pink-600 dark:text-pink-400 hover:border-violet-500"
+                    >
+                      <FaInstagram size={16} />
                     </a>
                   )}
                   {socials.other.map((u, i) => (
-                    <a key={i} href={u} target="_blank" rel="noopener noreferrer" className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-purple-500">
-                      <FaGlobe size={16} />
+                    <a
+                      key={i}
+                      href={u}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-violet-600 dark:text-violet-400 hover:border-violet-500"
+                    >
+                      <FiGlobe size={16} />
                     </a>
                   ))}
                 </div>
@@ -259,43 +295,43 @@ export default function UserProfile() {
 
             {/* Social Actions */}
             {!isOwnProfile && (
-              <div className="flex flex-col gap-2.5 w-full lg:w-56 shrink-0">
+              <div className="flex flex-col gap-2 w-full lg:w-56 shrink-0">
                 <button
                   onClick={handleStartChat}
-                  className="w-full px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                  className="w-full px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                 >
-                  <FaCommentDots size={15} /> Написать сообщение
+                  <FiMessageSquare size={15} /> Написать сообщение
                 </button>
 
-                {statusType === 'accepted' ? (
+                {isFriend ? (
                   <button
                     disabled={relLoading}
                     onClick={() => handleRelAction('remove')}
-                    className="w-full px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-red-500/15 text-emerald-600 dark:text-emerald-400 hover:text-red-500 text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full px-4 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/25 hover:bg-red-500/10 hover:border-red-500/30 text-emerald-700 dark:text-emerald-400 hover:text-red-500 text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                   >
-                    <FaUserCheck size={14} /> В друзьях (удалить)
+                    <FiUserCheck size={15} /> В друзьях (удалить)
                   </button>
                 ) : isIncoming ? (
                   <button
                     disabled={relLoading}
                     onClick={() => handleRelAction('accept')}
-                    className="w-full px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold flex items-center justify-center gap-2"
+                    className="w-full px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium flex items-center justify-center gap-2"
                   >
-                    <FaUserCheck size={14} /> Принять заявку
+                    <FiUserCheck size={15} /> Принять заявку
                   </button>
                 ) : isOutgoing ? (
                   <button
                     disabled={relLoading}
                     onClick={() => handleRelAction('cancel')}
-                    className="w-full px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-semibold flex items-center justify-center gap-2"
+                    className="w-full px-4 py-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 hover:border-red-500/40 text-zinc-700 dark:text-zinc-200 text-sm font-medium flex items-center justify-center gap-2"
                   >
-                    <FaUserTimes size={14} /> Отменить заявку
+                    <FiUserX size={15} /> Отменить заявку
                   </button>
                 ) : statusType === 'blocked' ? (
                   <button
                     disabled={relLoading}
                     onClick={() => handleRelAction('unblock')}
-                    className="w-full px-4 py-2.5 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 text-sm font-semibold flex items-center justify-center gap-2"
+                    className="w-full px-4 py-2 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 text-sm font-medium flex items-center justify-center gap-2"
                   >
                     Разблокировать
                   </button>
@@ -303,9 +339,9 @@ export default function UserProfile() {
                   <button
                     disabled={relLoading}
                     onClick={() => handleRelAction('add')}
-                    className="w-full px-4 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-purple-600 hover:text-white text-gray-800 dark:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                    className="w-full px-4 py-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500 text-zinc-800 dark:text-zinc-100 text-sm font-medium flex items-center justify-center gap-2 transition-colors"
                   >
-                    <FaUserPlus size={14} /> Добавить в друзья
+                    <FiUserPlus size={15} /> Добавить в друзья
                   </button>
                 )}
 
@@ -313,9 +349,9 @@ export default function UserProfile() {
                   <button
                     disabled={relLoading}
                     onClick={() => handleRelAction('block')}
-                    className="w-full px-4 py-2 rounded-xl text-xs font-medium text-gray-500 hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center gap-1.5 transition-colors"
+                    className="w-full px-4 py-2 rounded-lg text-xs font-medium text-zinc-500 hover:text-red-500 hover:bg-red-500/10 flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <FaBan size={11} /> Заблокировать
+                    <FiSlash size={12} /> Заблокировать
                   </button>
                 )}
 
@@ -326,67 +362,83 @@ export default function UserProfile() {
         </div>
 
         {/* Interests & Skills */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-purple-500" /> Интересы
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-3.5 flex items-center gap-2">
+              <FiLayers className="text-violet-600 dark:text-violet-400" size={15} /> Области интересов
             </h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(profile.interests || []).length > 0 ? (
                 profile.interests.map((item, idx) => (
-                  <span key={idx} className="px-3 py-1 rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-300 text-xs font-semibold">
+                  <span
+                    key={idx}
+                    className="px-2.5 py-1 rounded-md bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium"
+                  >
                     {item}
                   </span>
                 ))
               ) : (
-                <span className="text-xs text-gray-500">Не указаны</span>
+                <span className="text-xs text-zinc-500">Не указаны</span>
               )}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-blue-500" /> Навыки
+          <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-3.5 flex items-center gap-2">
+              <FiCode className="text-violet-600 dark:text-violet-400" size={15} /> Навыки и стек
             </h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(profile.skills || []).length > 0 ? (
                 profile.skills.map((item, idx) => (
-                  <span key={idx} className="px-3 py-1 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-300 text-xs font-semibold">
+                  <span
+                    key={idx}
+                    className="px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-mono"
+                  >
                     {item}
                   </span>
                 ))
               ) : (
-                <span className="text-xs text-gray-500">Не указаны</span>
+                <span className="text-xs text-zinc-500">Не указаны</span>
               )}
             </div>
           </div>
         </div>
 
         {/* Projects */}
-        <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
-          <h2 className="text-base font-bold text-gray-900 dark:text-white mb-5">Проекты ({userProjects.length})</h2>
+        <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5">
+          <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-4 tabular-nums">
+            Проекты ({userProjects.length})
+          </h2>
           {projectsLoading ? (
-            <p className="text-sm text-gray-400 text-center py-6">Загрузка проектов...</p>
+            <p className="text-sm text-zinc-400 text-center py-6">Загрузка проектов...</p>
           ) : userProjects.length === 0 ? (
-            <p className="text-sm text-gray-500 text-center py-6">Проекты пока не добавлены</p>
+            <p className="text-sm text-zinc-500 text-center py-6">Проекты пока не добавлены</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {userProjects.map((project) => {
                 const clickable = Boolean(project.is_published_in_feed && project.project_id);
                 return (
                   <div
                     key={project.project_id}
                     onClick={() => clickable && navigate(`/feed/projects/${project.project_id}`)}
-                    className={`p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 transition-all ${
-                      clickable ? 'hover:border-purple-500/60 cursor-pointer' : 'opacity-80'
+                    className={`p-4 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 transition-colors ${
+                      clickable ? 'hover:border-violet-500/60 cursor-pointer' : 'opacity-80'
                     }`}
                   >
-                    <h3 className="font-bold text-sm text-gray-900 dark:text-white mb-1 truncate">{project.name}</h3>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-3">
+                    <h3 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 mb-1 truncate">
+                      {project.name}
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mb-3">
                       {project.description || 'Описание отсутствует'}
                     </p>
-                    <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
-                      {clickable ? 'Открыть в ленте →' : 'Приватный проект'}
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400">
+                      {clickable ? (
+                        <>
+                          Открыть в ленте <FiArrowRight size={12} />
+                        </>
+                      ) : (
+                        'Приватный проект'
+                      )}
                     </span>
                   </div>
                 );

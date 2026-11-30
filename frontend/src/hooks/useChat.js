@@ -20,6 +20,8 @@ import { chatAPI, channelAPI } from '../services/api';
 export const useChat = () => {
   const dispatch = useDispatch();
   const ws = useWebSocket();
+  const wsRef = useRef(ws);
+  wsRef.current = ws;
   const {
     chats,
     currentChat,
@@ -34,6 +36,8 @@ export const useChat = () => {
   } = useSelector((state) => state.chat);
   const { profile } = useSelector((state) => state.profile);
   const typingStopTimerRef = useRef(null);
+  const currentChatTypeRef = useRef(currentChat?.type);
+  currentChatTypeRef.current = currentChat?.type;
 
   const getCurrentUserId = useCallback(() => {
     return profile?.user_id || profile?.id || null;
@@ -46,7 +50,7 @@ export const useChat = () => {
   const loadMessages = useCallback(
     async (chatId, limit = 50, offset = 0, chatType = null, prepend = false) => {
       if (!chatId) return;
-      const effectiveType = chatType || currentChat?.type;
+      const effectiveType = chatType || currentChatTypeRef.current;
       if (effectiveType === 'channel') {
         try {
           const response = await channelAPI.getMessages(chatId, limit, offset);
@@ -73,7 +77,7 @@ export const useChat = () => {
         }
       }
     },
-    [dispatch, currentChat?.type]
+    [dispatch]
   );
 
   const selectChat = useCallback(
@@ -83,14 +87,15 @@ export const useChat = () => {
 
       if (chat.type !== 'channel') {
         dispatch(chatMarkedAsRead({ chat_id: chat.id }));
-        if (ws.isConnected) {
-          ws.markChatAsRead(chat.id, [], true);
-        } else {
-          chatAPI.markChatAsRead(chat.id, [], true).catch(() => {});
-        }
+        // Always persist via REST API so DB read_by updates reliably across page reloads
+        chatAPI.markChatAsRead(chat.id, [], true).catch(() => {
+          if (wsRef.current.isConnected) {
+            wsRef.current.markChatAsRead(chat.id, [], true);
+          }
+        });
       }
     },
-    [dispatch, ws]
+    [dispatch]
   );
 
   const sendMessage = useCallback(
@@ -200,21 +205,21 @@ export const useChat = () => {
 
   const handleTyping = useCallback(
     (isTyping) => {
-      if (!currentChat?.id || currentChat.type === 'channel' || !ws.isConnected) return;
+      if (!currentChat?.id || currentChat.type === 'channel' || !wsRef.current.isConnected) return;
       if (typingStopTimerRef.current) {
         clearTimeout(typingStopTimerRef.current);
         typingStopTimerRef.current = null;
       }
       if (isTyping) {
-        ws.sendTyping(currentChat.id);
+        wsRef.current.sendTyping(currentChat.id);
         typingStopTimerRef.current = setTimeout(() => {
-          ws.sendStopTyping(currentChat.id);
+          wsRef.current.sendStopTyping(currentChat.id);
         }, 2500);
       } else {
-        ws.sendStopTyping(currentChat.id);
+        wsRef.current.sendStopTyping(currentChat.id);
       }
     },
-    [currentChat?.id, currentChat?.type, ws]
+    [currentChat?.id, currentChat?.type]
   );
 
   useEffect(() => {
@@ -227,13 +232,13 @@ export const useChat = () => {
     (chatId) => {
       if (!chatId) return;
       dispatch(chatMarkedAsRead({ chat_id: chatId }));
-      if (ws.isConnected) {
-        ws.markChatAsRead(chatId, [], true);
-      } else {
-        chatAPI.markChatAsRead(chatId, [], true).catch(() => {});
-      }
+      chatAPI.markChatAsRead(chatId, [], true).catch(() => {
+        if (wsRef.current.isConnected) {
+          wsRef.current.markChatAsRead(chatId, [], true);
+        }
+      });
     },
-    [dispatch, ws]
+    [dispatch]
   );
 
   return {

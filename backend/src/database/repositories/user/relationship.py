@@ -1,6 +1,6 @@
 from typing import Optional, List, Tuple
 from sqlalchemy.orm import Session, joinedload, selectinload
-from sqlalchemy import and_, or_, not_
+from sqlalchemy import and_, or_, not_, select
 from ..base_repository import BaseRepository
 from ...models import Relationship, RelationshipStatus, UserProfile
 
@@ -93,7 +93,7 @@ class RelationShipRepository(BaseRepository):
 
         # Получаем профили друзей с пагинацией
         query = self.session.query(UserProfile).filter(
-            UserProfile.user_id.in_(friends_subquery)
+            UserProfile.user_id.in_(select(friends_subquery.c.friend_id))
         ).options(
             selectinload(UserProfile.avatar_file)
         )
@@ -175,7 +175,7 @@ class RelationShipRepository(BaseRepository):
         all_blocked = blocked_by_user.union(blocked_user).subquery()
 
         query = self.session.query(UserProfile).filter(
-            UserProfile.user_id.in_(all_blocked)
+            UserProfile.user_id.in_(select(all_blocked.c.blocked_id))
         ).options(
             selectinload(UserProfile.avatar_file)
         )
@@ -249,8 +249,8 @@ class RelationShipRepository(BaseRepository):
 
         # Находим пересечение
         mutual_friends_query = self.session.query(UserProfile).filter(
-            UserProfile.user_id.in_(user_friends),
-            UserProfile.user_id.in_(other_friends)
+            UserProfile.user_id.in_(select(user_friends.c.friend_id)),
+            UserProfile.user_id.in_(select(other_friends.c.friend_id))
         ).options(
             selectinload(UserProfile.avatar_file)
         )

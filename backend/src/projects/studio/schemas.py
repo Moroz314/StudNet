@@ -40,7 +40,7 @@ class BoardResponse(BaseModel):
 
 class DocCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
-    icon: str = Field(default="📄", max_length=32)
+    icon: str = Field(default="file", max_length=32)
     content: Optional[str] = None
     template: Optional[str] = None
     parent_id: Optional[UUID] = None
@@ -64,7 +64,7 @@ class DocResponse(BaseModel):
     workspace_id: UUID
     parent_id: Optional[UUID] = None
     title: str
-    icon: str = "📄"
+    icon: str = "file"
     content: str = ""
     tags: List[str] = Field(default_factory=list)
     is_pinned: bool = False

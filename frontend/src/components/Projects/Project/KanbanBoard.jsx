@@ -1,24 +1,24 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import {
-  FaPlus,
-  FaPaperclip,
-  FaTrash,
-  FaEdit,
-  FaCheck,
-  FaSearch,
-  FaTable,
-  FaColumns,
-  FaPlay,
-  FaPause,
-  FaClock,
-  FaCheckSquare,
-  FaRegSquare,
-  FaDownload,
-  FaUserCheck,
-  FaExclamationCircle,
-} from 'react-icons/fa';
-import { FiX } from 'react-icons/fi';
+  FiPlus,
+  FiPaperclip,
+  FiTrash2,
+  FiEdit2,
+  FiCheck,
+  FiSearch,
+  FiList,
+  FiColumns,
+  FiPlay,
+  FiPause,
+  FiClock,
+  FiCheckSquare,
+  FiSquare,
+  FiDownload,
+  FiUserCheck,
+  FiAlertCircle,
+  FiX,
+} from 'react-icons/fi';
 import TaskCard from './TaskCard';
 import {
   createTask,
@@ -35,12 +35,12 @@ import {
 import { filesAPI, normalizeAssetUrl, formatApiError } from '../../../services/api';
 
 const COLUMNS = [
-  { id: 'idea', title: 'Идеи', dot: 'bg-blue-500', bg: 'bg-blue-500/5 border-blue-500/20' },
-  { id: 'todo', title: 'К выполнению', dot: 'bg-amber-500', bg: 'bg-amber-500/5 border-amber-500/20' },
-  { id: 'in_progress', title: 'В работе', dot: 'bg-purple-500', bg: 'bg-purple-500/5 border-purple-500/20' },
-  { id: 'review', title: 'На проверке', dot: 'bg-orange-500', bg: 'bg-orange-500/5 border-orange-500/20' },
-  { id: 'done', title: 'Готово', dot: 'bg-emerald-500', bg: 'bg-emerald-500/5 border-emerald-500/20' },
-  { id: 'cancelled', title: 'Отменено', dot: 'bg-red-500', bg: 'bg-red-500/5 border-red-500/20' },
+  { id: 'idea', title: 'Идеи', dot: 'bg-blue-500' },
+  { id: 'todo', title: 'К выполнению', dot: 'bg-amber-500' },
+  { id: 'in_progress', title: 'В работе', dot: 'bg-violet-500' },
+  { id: 'review', title: 'На проверке', dot: 'bg-orange-500' },
+  { id: 'done', title: 'Готово', dot: 'bg-emerald-500' },
+  { id: 'cancelled', title: 'Отменено', dot: 'bg-red-500' },
 ];
 
 const PRIORITY_LABELS = {
@@ -65,6 +65,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
   const myUserId = profile?.user_id || profile?.id;
 
   const [viewMode, setViewMode] = useState('kanban'); // kanban | table
+  const [mobileColId, setMobileColId] = useState('in_progress');
   const [search, setSearch] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [assigneeFilter, setAssigneeFilter] = useState('all');
@@ -163,6 +164,13 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
     () => (showCancelledCol ? COLUMNS : COLUMNS.filter((c) => c.id !== 'cancelled')),
     [showCancelledCol]
   );
+
+  // Ensure mobile selected column is always valid
+  useEffect(() => {
+    if (!visibleColumns.some((c) => c.id === mobileColId)) {
+      setMobileColId(visibleColumns[0]?.id || 'todo');
+    }
+  }, [visibleColumns, mobileColId]);
 
   const selectedTask = useMemo(() => {
     if (!selectedTaskId) return null;
@@ -272,16 +280,8 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
     }
   };
 
-  // Drag & Drop handlers
-  const handleDropOnColumn = async (e, targetStatus) => {
-    e.preventDefault();
-    setDragOverCol(null);
-    const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
-    setDraggingTaskId(null);
-    if (!taskId) return;
-    const task = tasks.find((t) => String(t.id) === String(taskId));
+  const handleQuickMoveStatus = async (task, targetStatus) => {
     if (!task || task.status === targetStatus) return;
-
     try {
       await dispatch(
         updateTask({
@@ -294,6 +294,18 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
     } catch (err) {
       console.error('Move task failed:', err);
     }
+  };
+
+  // Drag & Drop handlers
+  const handleDropOnColumn = async (e, targetStatus) => {
+    e.preventDefault();
+    setDragOverCol(null);
+    const taskId = e.dataTransfer.getData('text/plain') || draggingTaskId;
+    setDraggingTaskId(null);
+    if (!taskId) return;
+    const task = tasks.find((t) => String(t.id) === String(taskId));
+    if (!task || task.status === targetStatus) return;
+    await handleQuickMoveStatus(task, targetStatus);
   };
 
   // Open Detail Modal
@@ -350,7 +362,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
     }
   };
 
-  // Comment attachments (FIXED: uploads as task_attachment!)
+  // Comment attachments
   const handleCommentFileUpload = async (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -384,7 +396,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
           workspaceId,
           taskId: selectedTask.id,
           commentData: {
-            content: commentText.trim() || '📎 Вложение',
+            content: commentText.trim() || 'Вложение',
             file_ids: attachedFiles.map((f) => f.id),
           },
         })
@@ -434,26 +446,32 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
     return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const activeMobileCol = visibleColumns.find((c) => c.id === mobileColId) || visibleColumns[0];
+  const mobileColTasks = activeMobileCol ? filteredTasks.filter((t) => t.status === activeMobileCol.id) : [];
+
+  const fieldCls =
+    'w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:border-violet-500';
+
   return (
     <div className="space-y-4">
       {/* Toolbar: Search, Filters, View Switcher, Create Button */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 rounded-2xl p-3">
-        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-          <div className="relative flex-1 min-w-[180px] max-w-xs">
-            <FaSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-xs" />
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-3">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-[180px] sm:max-w-xs">
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Поиск задач или #тегов..."
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none focus:border-purple-500"
+              className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:border-violet-500"
             />
           </div>
 
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-800 dark:text-gray-200 outline-none"
+            className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 outline-none"
           >
             <option value="all">Все приоритеты</option>
             <option value="urgent">Срочный</option>
@@ -465,7 +483,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
           <select
             value={assigneeFilter}
             onChange={(e) => setAssigneeFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-800 dark:text-gray-200 outline-none"
+            className="px-2.5 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-800 dark:text-zinc-200 outline-none max-w-[160px]"
           >
             <option value="all">Все исполнители</option>
             {myUserId && <option value="me">Только мои</option>}
@@ -477,163 +495,236 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
           </select>
 
           <button
+            type="button"
             onClick={() => setOnlyOverdue((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1 transition-colors ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border flex items-center gap-1 transition-colors ${
               onlyOverdue
-                ? 'bg-red-500/15 border-red-500/40 text-red-500'
-                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300'
+                ? 'bg-red-500/10 border-red-500/40 text-red-600 dark:text-red-400'
+                : 'bg-zinc-50 dark:bg-[#18181b] border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300'
             }`}
           >
-            <FaExclamationCircle size={11} /> Просроченные
+            <FiAlertCircle size={12} /> Просроченные
           </button>
 
           <button
+            type="button"
             onClick={() => setShowCancelledCol((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               showCancelledCol
-                ? 'bg-purple-500/15 border-purple-500/40 text-purple-600 dark:text-purple-300'
-                : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500'
+                ? 'bg-violet-500/10 border-violet-500/40 text-violet-700 dark:text-violet-300'
+                : 'bg-zinc-50 dark:bg-[#18181b] border-zinc-200 dark:border-zinc-800 text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            {showCancelledCol ? 'Скрыть отменённые' : 'Показать отменённые'}
+            {showCancelledCol ? 'Скрыть отменённые' : 'Отменённые'}
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-xl p-0.5">
+        <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
+          <div className="flex items-center bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-0.5">
             <button
+              type="button"
               onClick={() => setViewMode('kanban')}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                 viewMode === 'kanban'
-                  ? 'bg-white dark:bg-purple-600 text-purple-600 dark:text-white shadow-sm'
-                  : 'text-gray-500 dark:text-gray-400'
+                  ? 'bg-white dark:bg-violet-600 text-violet-700 dark:text-white shadow-sm'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
-              <FaColumns size={12} /> Канбан
+              <FiColumns size={13} /> Доска
             </button>
             <button
+              type="button"
               onClick={() => setViewMode('table')}
-              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
                 viewMode === 'table'
-                  ? 'bg-white dark:bg-purple-600 text-purple-600 dark:text-white shadow-sm'
-                  : 'text-gray-500 dark:text-gray-400'
+                  ? 'bg-white dark:bg-violet-600 text-violet-700 dark:text-white shadow-sm'
+                  : 'text-zinc-500 dark:text-zinc-400'
               }`}
             >
-              <FaTable size={12} /> Таблица
+              <FiList size={13} /> Список
             </button>
           </div>
 
           <button
-            onClick={() => openCreateModal('todo')}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold shadow-sm"
+            type="button"
+            onClick={() => openCreateModal(activeMobileCol?.id || 'todo')}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium transition-colors"
           >
-            <FaPlus size={11} /> Новая задача
+            <FiPlus size={14} /> Новая задача
           </button>
         </div>
       </div>
 
       {/* KANBAN BOARD VIEW */}
       {viewMode === 'kanban' ? (
-        <div className="flex gap-4 overflow-x-auto pb-4 items-start">
-          {visibleColumns.map((col) => {
-            const colTasks = filteredTasks.filter((t) => t.status === col.id);
-            const isOver = dragOverCol === col.id;
-            return (
-              <div
-                key={col.id}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragOverCol(col.id);
-                }}
-                onDragLeave={() => setDragOverCol((cur) => (cur === col.id ? null : cur))}
-                onDrop={(e) => handleDropOnColumn(e, col.id)}
-                className={`w-[290px] sm:w-[305px] shrink-0 rounded-2xl border p-3 transition-all ${
-                  isOver
-                    ? 'border-purple-500 bg-purple-500/10 ring-2 ring-purple-500/30'
-                    : `bg-gray-50/90 dark:bg-[#0f1322] border-gray-200 dark:border-gray-800`
-                }`}
-              >
-                <div className="flex items-center justify-between mb-3 px-1">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full ${col.dot}`} />
-                    <h4 className="font-bold text-xs uppercase tracking-wide text-gray-800 dark:text-gray-200">
-                      {col.title}
-                    </h4>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-gray-200/80 dark:bg-gray-800 text-gray-600 dark:text-gray-400">
-                      {colTasks.length}
+        <>
+          {/* Mobile Stage Switcher + Single Active Column (< md) */}
+          <div className="md:hidden space-y-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {visibleColumns.map((col) => {
+                const count = filteredTasks.filter((t) => t.status === col.id).length;
+                const active = col.id === activeMobileCol?.id;
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    onClick={() => setMobileColId(col.id)}
+                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 border transition-colors ${
+                      active
+                        ? 'bg-violet-600 border-violet-600 text-white'
+                        : 'bg-white dark:bg-[#111114] border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${active ? 'bg-white' : col.dot}`} />
+                    <span>{col.title}</span>
+                    <span
+                      className={`text-[11px] font-mono px-1.5 py-0.2 rounded ${
+                        active ? 'bg-white/20 text-white' : 'bg-zinc-100 dark:bg-[#18181b] text-zinc-500'
+                      }`}
+                    >
+                      {count}
                     </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeMobileCol && (
+              <div className="rounded-xl bg-zinc-100/70 dark:bg-[#18181b]/70 border border-zinc-200 dark:border-zinc-800 p-3 space-y-2.5">
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${activeMobileCol.dot}`} />
+                    <h4 className="font-semibold text-xs uppercase tracking-wide text-zinc-800 dark:text-zinc-200">
+                      {activeMobileCol.title}
+                    </h4>
                   </div>
                   <button
-                    onClick={() => openCreateModal(col.id)}
-                    className="p-1 rounded-lg text-gray-400 hover:text-purple-500 hover:bg-gray-200/60 dark:hover:bg-gray-800"
-                    title={`Добавить задачу в «${col.title}»`}
+                    type="button"
+                    onClick={() => openCreateModal(activeMobileCol.id)}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-violet-600 dark:text-violet-400 hover:bg-violet-500/10"
                   >
-                    <FaPlus size={11} />
+                    <FiPlus size={13} /> Добавить
                   </button>
                 </div>
 
-                <div className="space-y-2.5 min-h-[140px]">
-                  {colTasks.map((task) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      participantsMap={participantsMap}
-                      onDragStart={(t) => setDraggingTaskId(t.id)}
-                      onClick={() => handleOpenTaskDetail(task)}
-                      onEdit={() => openEditModal(task)}
-                      onDelete={() => handleDeleteTask(task)}
-                    />
-                  ))}
-                  {colTasks.length === 0 && (
-                    <div className="py-8 text-center text-xs text-gray-400 dark:text-gray-600 border border-dashed border-gray-300 dark:border-gray-800 rounded-xl">
-                      Перетащите задачу сюда
-                    </div>
-                  )}
-                </div>
+                {mobileColTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    participantsMap={participantsMap}
+                    columns={COLUMNS}
+                    onClick={() => handleOpenTaskDetail(task)}
+                    onEdit={() => openEditModal(task)}
+                    onDelete={() => handleDeleteTask(task)}
+                    onStatusChange={handleQuickMoveStatus}
+                  />
+                ))}
+
+                {mobileColTasks.length === 0 && (
+                  <div className="py-8 text-center text-xs text-zinc-500 dark:text-zinc-400 border border-dashed border-zinc-300 dark:border-zinc-800 rounded-lg">
+                    В колонке «{activeMobileCol.title}» пока нет задач
+                  </div>
+                )}
               </div>
-            );
-          })}
-        </div>
+            )}
+          </div>
+
+          {/* Desktop Multi-Column Kanban Board (md+) */}
+          <div className="hidden md:flex gap-3.5 overflow-x-auto pb-4 items-start">
+            {visibleColumns.map((col) => {
+              const colTasks = filteredTasks.filter((t) => t.status === col.id);
+              const isOver = dragOverCol === col.id;
+              return (
+                <div
+                  key={col.id}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverCol(col.id);
+                  }}
+                  onDragLeave={() => setDragOverCol((cur) => (cur === col.id ? null : cur))}
+                  onDrop={(e) => handleDropOnColumn(e, col.id)}
+                  className={`w-[295px] shrink-0 rounded-xl border p-3 transition-colors ${
+                    isOver
+                      ? 'border-violet-500 bg-violet-500/5 ring-2 ring-violet-500/20'
+                      : 'bg-zinc-100/70 dark:bg-[#18181b]/70 border-zinc-200 dark:border-zinc-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-3 px-1">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                      <h4 className="font-semibold text-xs uppercase tracking-wide text-zinc-800 dark:text-zinc-200">
+                        {col.title}
+                      </h4>
+                      <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 tabular-nums">
+                        {colTasks.length}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openCreateModal(col.id)}
+                      className="p-1 rounded-md text-zinc-400 hover:text-violet-600 dark:hover:text-violet-400 hover:bg-zinc-200/60 dark:hover:bg-zinc-800"
+                      title={`Добавить задачу в «${col.title}»`}
+                    >
+                      <FiPlus size={14} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5 min-h-[140px]">
+                    {colTasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        participantsMap={participantsMap}
+                        columns={COLUMNS}
+                        onDragStart={(t) => setDraggingTaskId(t.id)}
+                        onClick={() => handleOpenTaskDetail(task)}
+                        onEdit={() => openEditModal(task)}
+                        onDelete={() => handleDeleteTask(task)}
+                        onStatusChange={handleQuickMoveStatus}
+                      />
+                    ))}
+                    {colTasks.length === 0 && (
+                      <div className="py-8 text-center text-xs text-zinc-400 dark:text-zinc-500 border border-dashed border-zinc-300 dark:border-zinc-800 rounded-lg">
+                        Перетащите задачу сюда
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       ) : (
-        /* TABLE VIEW */
-        <div className="rounded-2xl overflow-hidden bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        /* TABLE / LIST VIEW */
+        <div className="rounded-xl overflow-hidden bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-[#111524] text-xs uppercase text-gray-500">
+                <tr className="border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] text-[11px] font-mono uppercase text-zinc-500 dark:text-zinc-400">
                   <th className="py-3 px-4">Задача</th>
                   <th className="py-3 px-4">Статус</th>
                   <th className="py-3 px-4">Приоритет</th>
-                  <th className="py-3 px-4">Исполнители</th>
-                  <th className="py-3 px-4">Дедлайн</th>
-                  <th className="py-3 px-4">Часы</th>
+                  <th className="py-3 px-4 hidden sm:table-cell">Исполнители</th>
+                  <th className="py-3 px-4 hidden md:table-cell">Дедлайн</th>
+                  <th className="py-3 px-4 hidden md:table-cell">Часы</th>
                   <th className="py-3 px-4 text-right">Действия</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
                 {filteredTasks.map((t) => (
                   <tr
                     key={t.id}
                     onClick={() => handleOpenTaskDetail(t)}
-                    className="hover:bg-gray-50 dark:hover:bg-gray-800/40 cursor-pointer"
+                    className="hover:bg-zinc-50 dark:hover:bg-[#18181b]/70 cursor-pointer"
                   >
-                    <td className="py-3 px-4 font-medium text-gray-900 dark:text-white max-w-xs truncate">
+                    <td className="py-3 px-4 font-medium text-zinc-900 dark:text-zinc-100 max-w-[200px] sm:max-w-xs truncate">
                       {t.title}
                     </td>
                     <td className="py-3 px-4" onClick={(e) => e.stopPropagation()}>
                       <select
                         value={t.status}
-                        onChange={(e) =>
-                          dispatch(
-                            updateTask({
-                              projectId,
-                              workspaceId,
-                              taskId: t.id,
-                              taskData: { status: e.target.value },
-                            })
-                          )
-                        }
-                        className="text-xs px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-800 dark:text-gray-200 outline-none"
+                        onChange={(e) => handleQuickMoveStatus(t, e.target.value)}
+                        className="text-xs px-2 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 outline-none"
                       >
                         {COLUMNS.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -642,37 +733,41 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                         ))}
                       </select>
                     </td>
-                    <td className="py-3 px-4 text-xs">{PRIORITY_LABELS[t.priority] || t.priority}</td>
-                    <td className="py-3 px-4 text-xs text-gray-500">
+                    <td className="py-3 px-4 text-xs text-zinc-600 dark:text-zinc-300">
+                      {PRIORITY_LABELS[t.priority] || t.priority}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-zinc-500 dark:text-zinc-400 hidden sm:table-cell">
                       {(t.assignees || []).length > 0
                         ? t.assignees.map((id) => getParticipantName(id)).join(', ')
                         : '—'}
                     </td>
-                    <td className="py-3 px-4 text-xs font-mono text-gray-500">
+                    <td className="py-3 px-4 text-xs font-mono text-zinc-500 dark:text-zinc-400 hidden md:table-cell">
                       {t.deadline ? new Date(t.deadline).toLocaleDateString('ru-RU') : '—'}
                     </td>
-                    <td className="py-3 px-4 text-xs font-mono text-gray-500">
+                    <td className="py-3 px-4 text-xs font-mono text-zinc-500 dark:text-zinc-400 hidden md:table-cell">
                       {t.actual_hours || 0}/{t.estimated_hours || 0}ч
                     </td>
-                    <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="py-3 px-4 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <button
+                        type="button"
                         onClick={() => openEditModal(t)}
-                        className="p-1.5 text-gray-400 hover:text-purple-500"
+                        className="p-1.5 text-zinc-400 hover:text-violet-600 dark:hover:text-violet-400"
                       >
-                        <FaEdit size={13} />
+                        <FiEdit2 size={14} />
                       </button>
                       <button
+                        type="button"
                         onClick={() => handleDeleteTask(t)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 ml-1"
+                        className="p-1.5 text-zinc-400 hover:text-red-500 ml-1"
                       >
-                        <FaTrash size={12} />
+                        <FiTrash2 size={14} />
                       </button>
                     </td>
                   </tr>
                 ))}
                 {filteredTasks.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-gray-500 text-sm">
+                    <td colSpan={7} className="py-10 text-center text-zinc-500 text-sm">
                       Задач по выбранным фильтрам не найдено
                     </td>
                   </tr>
@@ -685,53 +780,57 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
 
       {/* CREATE / EDIT TASK MODAL */}
       {isFormOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
                 {formData.id ? 'Редактировать задачу' : 'Новая задача'}
               </h3>
-              <button onClick={() => setIsFormOpen(false)} className="text-gray-400 hover:text-gray-600">
+              <button
+                type="button"
+                onClick={() => setIsFormOpen(false)}
+                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+              >
                 <FiX size={20} />
               </button>
             </div>
 
             {formError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+              <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-xs">
                 {formError}
               </div>
             )}
 
             <form onSubmit={handleSaveTask} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Название *</label>
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Название *</label>
                 <input
                   required
                   value={formData.title}
                   onChange={(e) => setFormData((p) => ({ ...p, title: e.target.value }))}
-                  placeholder="Например: Сверстать адаптивный профиль"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  placeholder="Например: Проверить сходимость модели"
+                  className={fieldCls}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Описание</label>
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Описание</label>
                 <textarea
                   rows={3}
                   value={formData.description}
                   onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
                   placeholder="Подробности, критерии готовности..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  className={fieldCls}
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Статус</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Статус</label>
                   <select
                     value={formData.status}
                     onChange={(e) => setFormData((p) => ({ ...p, status: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={fieldCls}
                   >
                     {COLUMNS.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -742,11 +841,11 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Приоритет</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Приоритет</label>
                   <select
                     value={formData.priority}
                     onChange={(e) => setFormData((p) => ({ ...p, priority: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={fieldCls}
                   >
                     <option value="low">Низкий</option>
                     <option value="medium">Средний</option>
@@ -756,11 +855,11 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Тип</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Тип</label>
                   <select
                     value={formData.task_type}
                     onChange={(e) => setFormData((p) => ({ ...p, task_type: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={fieldCls}
                   >
                     <option value="task">Задача</option>
                     <option value="urgent_task">Срочная задача</option>
@@ -771,60 +870,58 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Дедлайн</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Дедлайн</label>
                   <input
                     type="datetime-local"
                     value={formData.deadline}
                     onChange={(e) => setFormData((p) => ({ ...p, deadline: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={fieldCls}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Оценка (ч)</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Оценка (ч)</label>
                   <input
                     type="number"
                     min={0}
                     value={formData.estimated_hours}
                     onChange={(e) => setFormData((p) => ({ ...p, estimated_hours: e.target.value }))}
                     placeholder="0"
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={fieldCls}
                   />
                 </div>
                 {formData.id && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Факт (ч)</label>
+                    <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Факт (ч)</label>
                     <input
                       type="number"
                       min={0}
                       value={formData.actual_hours}
                       onChange={(e) => setFormData((p) => ({ ...p, actual_hours: e.target.value }))}
                       placeholder="0"
-                      className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                      className={fieldCls}
                     />
                   </div>
                 )}
               </div>
 
-              {/* Tags */}
               <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                   Теги (через запятую)
                 </label>
                 <input
                   value={formData.tagsText}
                   onChange={(e) => setFormData((p) => ({ ...p, tagsText: e.target.value }))}
-                  placeholder="frontend, ui, api, bug"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  placeholder="frontend, ml, api, experiment"
+                  className={fieldCls}
                 />
               </div>
 
-              {/* Assignees Picker */}
               {participants.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
                     Исполнители
                   </label>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-1.5">
                     {participants.map((p) => {
                       const active = formData.assignees.includes(p.user_id);
                       const label = [p.name, p.lastname].filter(Boolean).join(' ') || p.username;
@@ -840,13 +937,13 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                                 : [...prev.assignees, p.user_id],
                             }))
                           }
-                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
+                          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                             active
-                              ? 'bg-purple-600 text-white border-purple-600'
-                              : 'bg-gray-50 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700'
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-zinc-50 dark:bg-[#18181b] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800'
                           }`}
                         >
-                          {active && <FaUserCheck size={11} />}
+                          {active && <FiUserCheck size={12} />}
                           {label}
                         </button>
                       );
@@ -855,9 +952,8 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                 </div>
               )}
 
-              {/* Checklist Builder */}
               <div>
-                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">
                   Чек-лист подзадач
                 </label>
                 <div className="flex gap-2 mb-2">
@@ -875,7 +971,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                       }
                     }}
                     placeholder="Добавить пункт чек-листа и нажать +"
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500"
                   />
                   <button
                     type="button"
@@ -887,7 +983,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                       }));
                       setNewSubtaskInput('');
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-purple-600 text-white text-xs"
+                    className="px-3 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-medium"
                   >
                     +
                   </button>
@@ -896,9 +992,9 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                   {formData.checklist.map((item, idx) => (
                     <div
                       key={item.id || idx}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800 text-xs"
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] text-xs"
                     >
-                      <span className="text-gray-800 dark:text-gray-200">{item.text}</span>
+                      <span className="text-zinc-800 dark:text-zinc-200">{item.text}</span>
                       <button
                         type="button"
                         onClick={() =>
@@ -907,7 +1003,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                             checklist: p.checklist.filter((_, i) => i !== idx),
                           }))
                         }
-                        className="text-gray-400 hover:text-red-500"
+                        className="text-zinc-400 hover:text-red-500"
                       >
                         <FiX size={13} />
                       </button>
@@ -916,18 +1012,18 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-800">
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 dark:border-zinc-800">
                 <button
                   type="button"
                   onClick={() => setIsFormOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm"
+                  className="px-4 py-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] text-zinc-700 dark:text-zinc-300 text-sm font-medium"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
                   disabled={savingTask}
-                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+                  className="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium"
                 >
                   {savingTask ? 'Сохранение...' : formData.id ? 'Сохранить изменения' : 'Создать задачу'}
                 </button>
@@ -939,107 +1035,101 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
 
       {/* TASK DETAIL MODAL */}
       {selectedTask && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
             {/* Header */}
-            <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-800 flex items-start justify-between gap-3">
+            <div className="px-4 sm:px-6 py-4 border-b border-zinc-200 dark:border-zinc-800 flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap mb-1.5">
                   <select
                     value={selectedTask.status}
-                    onChange={(e) =>
-                      dispatch(
-                        updateTask({
-                          projectId,
-                          workspaceId,
-                          taskId: selectedTask.id,
-                          taskData: { status: e.target.value },
-                        })
-                      )
-                    }
-                    className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-300 outline-none"
+                    onChange={(e) => handleQuickMoveStatus(selectedTask, e.target.value)}
+                    className="text-xs font-medium px-2.5 py-1 rounded-md bg-violet-500/10 border border-violet-500/25 text-violet-700 dark:text-violet-300 outline-none"
                   >
                     {COLUMNS.map((c) => (
-                      <option key={c.id} value={c.id} className="bg-white dark:bg-gray-900">
+                      <option key={c.id} value={c.id} className="bg-white dark:bg-[#111114] text-zinc-900 dark:text-zinc-100">
                         {c.title}
                       </option>
                     ))}
                   </select>
-                  <span className="text-xs px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+                  <span className="text-xs px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] text-zinc-600 dark:text-zinc-300">
                     Приоритет: {PRIORITY_LABELS[selectedTask.priority] || selectedTask.priority}
                   </span>
                   {selectedTask.deadline && (
-                    <span className="text-xs px-2.5 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 flex items-center gap-1">
-                      <FaClock size={10} /> {new Date(selectedTask.deadline).toLocaleString('ru-RU')}
+                    <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] text-zinc-600 dark:text-zinc-300 flex items-center gap-1">
+                      <FiClock size={11} /> {new Date(selectedTask.deadline).toLocaleString('ru-RU')}
                     </span>
                   )}
                 </div>
-                <h3 className="text-lg font-bold text-gray-900 dark:text-white">{selectedTask.title}</h3>
+                <h3 className="text-base sm:text-lg font-bold text-zinc-900 dark:text-zinc-100">{selectedTask.title}</h3>
               </div>
 
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
+                  type="button"
                   onClick={() => openEditModal(selectedTask)}
-                  className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-purple-500"
+                  className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] text-zinc-600 dark:text-zinc-300 hover:text-violet-600 dark:hover:text-violet-400"
                   title="Редактировать"
                 >
-                  <FaEdit size={14} />
+                  <FiEdit2 size={14} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => handleDeleteTask(selectedTask)}
-                  className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-red-500"
+                  className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] text-zinc-600 dark:text-zinc-300 hover:text-red-500"
                   title="Удалить задачу"
                 >
-                  <FaTrash size={13} />
+                  <FiTrash2 size={14} />
                 </button>
                 <button
+                  type="button"
                   onClick={() => {
                     setSelectedTaskId(null);
                     setTimerRunning(false);
                   }}
-                  className="p-2 rounded-xl text-gray-400 hover:text-gray-600"
+                  className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
                 >
-                  <FiX size={20} />
+                  <FiX size={18} />
                 </button>
               </div>
             </div>
 
             {/* Body */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
               {selectedTask.description && (
-                <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">
+                <p className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap leading-relaxed">
                   {selectedTask.description}
                 </p>
               )}
 
               {/* Live Task Time Tracker */}
-              <div className="p-3.5 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <FaClock className="text-purple-500" />
+                  <FiClock className="text-violet-600 dark:text-violet-400" size={16} />
                   <div>
-                    <div className="text-xs text-gray-500 dark:text-gray-400">Трекер времени задачи</div>
-                    <div className="text-sm font-bold text-gray-900 dark:text-white font-mono">
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400">Трекер времени задачи</div>
+                    <div className="text-sm font-bold text-zinc-900 dark:text-zinc-100 font-mono tabular-nums">
                       Факт: {selectedTask.actual_hours || 0}ч / План: {selectedTask.estimated_hours || 0}ч
-                      {timerSeconds > 0 && (
-                        <span className="ml-2 text-purple-500">+{formatTimer(timerSeconds)}</span>
-                      )}
+                      {timerSeconds > 0 && <span className="ml-2 text-violet-600 dark:text-violet-400">+{formatTimer(timerSeconds)}</span>}
                     </div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => setTimerRunning((r) => !r)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-white ${
-                      timerRunning ? 'bg-amber-500 hover:bg-amber-600' : 'bg-purple-600 hover:bg-purple-700'
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-white ${
+                      timerRunning ? 'bg-amber-600 hover:bg-amber-700' : 'bg-violet-600 hover:bg-violet-700'
                     }`}
                   >
-                    {timerRunning ? <FaPause size={10} /> : <FaPlay size={10} />}
-                    {timerRunning ? 'Пауза' : 'Старт таймера'}
+                    {timerRunning ? <FiPause size={12} /> : <FiPlay size={12} />}
+                    {timerRunning ? 'Пауза' : 'Старт'}
                   </button>
                   {timerSeconds >= 60 && (
                     <button
+                      type="button"
                       onClick={handleLogTimer}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
                     >
                       Записать время
                     </button>
@@ -1049,14 +1139,15 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
 
               {/* Subtasks Checklist */}
               <div>
-                <h4 className="text-xs font-bold uppercase text-gray-500 mb-2">Чек-лист подзадач</h4>
+                <h4 className="text-xs font-mono uppercase text-zinc-500 dark:text-zinc-400 mb-2">Чек-лист подзадач</h4>
                 <div className="space-y-1.5 mb-2.5">
                   {(selectedTask.checklist || []).map((item, idx) => (
                     <div
                       key={item.id || idx}
-                      className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800"
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800"
                     >
                       <button
+                        type="button"
                         onClick={() => {
                           const next = (selectedTask.checklist || []).map((c, i) =>
                             i === idx ? { ...c, done: !c.done } : c
@@ -1066,24 +1157,25 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                         className="flex items-center gap-2.5 text-left flex-1"
                       >
                         {item.done ? (
-                          <FaCheckSquare className="text-emerald-500 shrink-0" />
+                          <FiCheckSquare className="text-emerald-500 shrink-0" size={15} />
                         ) : (
-                          <FaRegSquare className="text-gray-400 shrink-0" />
+                          <FiSquare className="text-zinc-400 shrink-0" size={15} />
                         )}
                         <span
                           className={`text-sm ${
-                            item.done ? 'line-through text-gray-400' : 'text-gray-800 dark:text-gray-200'
+                            item.done ? 'line-through text-zinc-400' : 'text-zinc-800 dark:text-zinc-200'
                           }`}
                         >
                           {item.text}
                         </span>
                       </button>
                       <button
+                        type="button"
                         onClick={() => {
                           const next = (selectedTask.checklist || []).filter((_, i) => i !== idx);
                           handleUpdateChecklist(next);
                         }}
-                        className="text-gray-400 hover:text-red-500 p-1"
+                        className="text-zinc-400 hover:text-red-500 p-1"
                       >
                         <FiX size={13} />
                       </button>
@@ -1104,10 +1196,11 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                         setDetailNewCheckItem('');
                       }
                     }}
-                    placeholder="+ Добавить подзадачу..."
-                    className="flex-1 px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-xs text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                    placeholder="Добавить подзадачу..."
+                    className="flex-1 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500"
                   />
                   <button
+                    type="button"
                     onClick={() => {
                       if (!detailNewCheckItem.trim()) return;
                       handleUpdateChecklist([
@@ -1116,7 +1209,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                       ]);
                       setDetailNewCheckItem('');
                     }}
-                    className="px-3.5 py-2 rounded-xl bg-purple-600 text-white text-xs font-semibold"
+                    className="px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium"
                   >
                     Добавить
                   </button>
@@ -1124,29 +1217,29 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
               </div>
 
               {/* Comments Section */}
-              <div className="pt-4 border-t border-gray-200 dark:border-gray-800">
-                <h4 className="text-xs font-bold uppercase text-gray-500 mb-3">
+              <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800">
+                <h4 className="text-xs font-mono uppercase text-zinc-500 dark:text-zinc-400 mb-3 tabular-nums">
                   Комментарии ({taskComments?.length || 0})
                 </h4>
 
-                <div className="space-y-3 mb-4 max-h-60 overflow-y-auto">
+                <div className="space-y-2.5 mb-4 max-h-60 overflow-y-auto">
                   {taskCommentsLoading ? (
-                    <p className="text-xs text-gray-400">Загрузка комментариев...</p>
+                    <p className="text-xs text-zinc-400">Загрузка комментариев...</p>
                   ) : (taskComments || []).length === 0 ? (
-                    <p className="text-xs text-gray-500">Комментариев пока нет.</p>
+                    <p className="text-xs text-zinc-500">Комментариев пока нет.</p>
                   ) : (
                     taskComments.map((c) => {
                       const isMine = String(c.user_id) === String(myUserId);
                       return (
                         <div
                           key={c.id}
-                          className="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800"
+                          className="p-3 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800"
                         >
                           <div className="flex items-center justify-between gap-2 mb-1">
-                            <span className="text-xs font-bold text-gray-900 dark:text-white">
+                            <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
                               {getParticipantName(c.user_id)}
                             </span>
-                            <div className="flex items-center gap-2 text-[11px] text-gray-400">
+                            <div className="flex items-center gap-2 text-[11px] font-mono text-zinc-400">
                               <span>
                                 {c.created_at ? new Date(c.created_at).toLocaleString('ru-RU') : ''}
                                 {c.is_edited ? ' (изм.)' : ''}
@@ -1154,16 +1247,21 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                               {isMine && (
                                 <>
                                   <button
+                                    type="button"
                                     onClick={() => {
                                       setEditingCommentId(c.id);
                                       setEditingCommentText(c.content);
                                     }}
-                                    className="hover:text-purple-500"
+                                    className="hover:text-violet-500"
                                   >
-                                    <FaEdit size={11} />
+                                    <FiEdit2 size={11} />
                                   </button>
-                                  <button onClick={() => handleDeleteComment(c.id)} className="hover:text-red-500">
-                                    <FaTrash size={11} />
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteComment(c.id)}
+                                    className="hover:text-red-500"
+                                  >
+                                    <FiTrash2 size={11} />
                                   </button>
                                 </>
                               )}
@@ -1175,23 +1273,25 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                               <input
                                 value={editingCommentText}
                                 onChange={(e) => setEditingCommentText(e.target.value)}
-                                className="flex-1 px-2.5 py-1 rounded-lg bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 text-xs text-gray-900 dark:text-white"
+                                className="flex-1 px-2.5 py-1 rounded-md bg-white dark:bg-[#111114] border border-zinc-300 dark:border-zinc-700 text-xs text-zinc-900 dark:text-zinc-100"
                               />
                               <button
+                                type="button"
                                 onClick={() => handleSaveCommentEdit(c.id)}
-                                className="px-2.5 py-1 rounded-lg bg-purple-600 text-white text-xs"
+                                className="px-2.5 py-1 rounded-md bg-violet-600 text-white text-xs"
                               >
-                                <FaCheck size={10} />
+                                <FiCheck size={12} />
                               </button>
                               <button
+                                type="button"
                                 onClick={() => setEditingCommentId(null)}
-                                className="px-2 py-1 rounded-lg bg-gray-200 dark:bg-gray-700 text-xs"
+                                className="px-2 py-1 rounded-md bg-zinc-200 dark:bg-zinc-700 text-xs"
                               >
-                                <FiX size={11} />
+                                <FiX size={12} />
                               </button>
                             </div>
                           ) : (
-                            <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{c.content}</p>
+                            <p className="text-sm text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">{c.content}</p>
                           )}
 
                           {Array.isArray(c.attachments) && c.attachments.length > 0 && (
@@ -1204,9 +1304,9 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                                     href={url}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-300 text-xs"
+                                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-violet-500/10 hover:bg-violet-500/20 text-violet-700 dark:text-violet-300 text-xs"
                                   >
-                                    <FaDownload size={10} /> {att.original_filename}
+                                    <FiDownload size={11} /> {att.original_filename}
                                   </a>
                                 );
                               })}
@@ -1225,7 +1325,7 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                       {attachedFiles.map((f) => (
                         <span
                           key={f.id}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-700 dark:text-violet-300 text-xs"
                         >
                           {f.name}
                           <button
@@ -1239,20 +1339,20 @@ export const KanbanBoard = ({ tasks = [], workspaceId, projectId, participants =
                     </div>
                   )}
                   <div className="flex items-center gap-2">
-                    <label className="p-2.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 cursor-pointer">
-                      <FaPaperclip size={14} />
+                    <label className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] hover:bg-zinc-200 dark:hover:bg-zinc-800 text-zinc-500 cursor-pointer shrink-0">
+                      <FiPaperclip size={15} />
                       <input type="file" multiple className="hidden" onChange={handleCommentFileUpload} />
                     </label>
                     <input
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
                       placeholder={uploadingAttachment ? 'Загрузка файла...' : 'Написать комментарий...'}
-                      className="flex-1 px-3.5 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500"
                     />
                     <button
                       type="submit"
                       disabled={sendingComment || uploadingAttachment || (!commentText.trim() && attachedFiles.length === 0)}
-                      className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white text-sm font-semibold"
+                      className="px-3.5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white text-sm font-medium shrink-0"
                     >
                       Отправить
                     </button>

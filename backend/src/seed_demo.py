@@ -90,13 +90,13 @@ def seed_demo_data() -> bool:
             m.Relationship(
                 user_id=min(u1.id, u2.id),
                 related_user_id=max(u1.id, u2.id),
-                status="accepted",
+                status=m.RelationshipStatus.FRIEND.value,
                 action_user_id=u1.id,
             ),
             m.Relationship(
                 user_id=min(u1.id, u3.id),
                 related_user_id=max(u1.id, u3.id),
-                status="accepted",
+                status=m.RelationshipStatus.FRIEND.value,
                 action_user_id=u1.id,
             ),
         ])
@@ -342,7 +342,7 @@ def seed_demo_data() -> bool:
             m.WorkspaceDoc(
                 workspace_id=ws.id,
                 title="Техническое задание (PRD)",
-                icon="📘",
+                icon="book",
                 content=_doc_template_content("prd"),
                 is_pinned=True,
                 created_by=u1.id,
@@ -351,7 +351,7 @@ def seed_demo_data() -> bool:
             m.WorkspaceDoc(
                 workspace_id=ws.id,
                 title="Онбординг команды",
-                icon="🚀",
+                icon="compass",
                 content=_doc_template_content("onboarding"),
                 created_by=u2.id,
                 updated_by=u2.id,

@@ -96,14 +96,14 @@ export default function AddChat() {
           Назад к чатам
         </button>
 
-        <div className="bg-white dark:bg-gray-900/90 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-xl">
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-1">Новый чат</h1>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
+        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6">
+          <h1 className="text-xl font-bold text-zinc-900 dark:text-zinc-100 mb-1">Новый чат</h1>
+          <p className="text-xs text-zinc-500 mb-5">
             Создайте личный диалог или групповой чат для команды
           </p>
 
           {/* Переключатель типа чата */}
-          <div className="grid grid-cols-2 gap-3 mb-6">
+          <div className="grid grid-cols-2 gap-2.5 mb-5">
             <button
               type="button"
               onClick={() => {
@@ -111,10 +111,10 @@ export default function AddChat() {
                 setSelectedUsers((prev) => prev.slice(0, 1));
                 setError('');
               }}
-              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border text-sm font-semibold transition-all ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg border text-xs sm:text-sm font-medium transition-colors ${
                 chatType === 'private'
-                  ? 'bg-purple-600 text-white border-purple-500 shadow-lg shadow-purple-600/20'
-                  : 'bg-gray-50 dark:bg-gray-800/60 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-purple-500/50'
+                  ? 'bg-violet-600 text-white border-violet-600'
+                  : 'bg-zinc-50 dark:bg-[#18181b] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-violet-500/50'
               }`}
             >
               <FiUser className="w-4 h-4" />
@@ -126,10 +126,10 @@ export default function AddChat() {
                 setChatType('group');
                 setError('');
               }}
-              className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl border text-sm font-semibold transition-all ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg border text-xs sm:text-sm font-medium transition-colors ${
                 chatType === 'group'
-                  ? 'bg-purple-600 text-white border-purple-500 shadow-lg shadow-purple-600/20'
-                  : 'bg-gray-50 dark:bg-gray-800/60 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:border-purple-500/50'
+                  ? 'bg-violet-600 text-white border-violet-600'
+                  : 'bg-zinc-50 dark:bg-[#18181b] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-violet-500/50'
               }`}
             >
               <FiUsers className="w-4 h-4" />

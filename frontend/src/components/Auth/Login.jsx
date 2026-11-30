@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Header from '../../ui/Header';
-import { FaEnvelope, FaLock } from 'react-icons/fa';
+import { FiMail, FiLock } from 'react-icons/fi';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchAuth, clearError, selectAuthError, selectAuthLoading } from '../../store/slices/auth';
@@ -56,30 +56,33 @@ export default function Login() {
 
   return (
     <Header>
-      <div className="min-h-[calc(100vh-140px)] flex items-center justify-center py-6 px-4">
-        <div className="w-full max-w-md rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-7 sm:p-8 shadow-xl">
-          <div className="text-center mb-6">
-            <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white mb-1">Вход в StudNet</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">Войдите, чтобы продолжить работу над проектами</p>
+      <div className="min-h-[calc(100dvh-110px)] flex items-center justify-center py-6 px-4">
+        <div className="w-full max-w-md rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-6 sm:p-8">
+          <div className="mb-6">
+            <div className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-1">Авторизация</div>
+            <h1 className="text-2xl font-bold text-zinc-900 dark:text-zinc-100">Вход в StudNet</h1>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-1">
+              Продолжите работу над проектами и исследованиями
+            </p>
           </div>
 
           {infoMessage && (
-            <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-300 text-xs text-center">
+            <div className="mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs">
               {infoMessage}
             </div>
           )}
 
           {displayError && (
-            <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs text-center">
+            <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-xs">
               {displayError}
             </div>
           )}
 
           <form className="space-y-4" onSubmit={handleSubmit}>
             <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1.5">Email *</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Email</label>
               <div className="relative">
-                <FaEnvelope className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
+                <FiMail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
                 <input
                   type="email"
                   required
@@ -87,16 +90,16 @@ export default function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={isLoading}
-                  placeholder="email@example.com"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  placeholder="name@university.edu"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500 transition-colors"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1.5">Пароль *</label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Пароль</label>
               <div className="relative">
-                <FaLock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
+                <FiLock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={15} />
                 <input
                   type="password"
                   required
@@ -105,7 +108,7 @@ export default function Login() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={isLoading}
                   placeholder="Введите пароль"
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500 transition-colors"
                 />
               </div>
             </div>
@@ -113,15 +116,15 @@ export default function Login() {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-bold text-sm shadow-lg shadow-purple-500/20 transition-all"
+              className="w-full py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white font-semibold text-sm transition-colors"
             >
-              {isLoading ? 'Вход...' : 'Войти'}
+              {isLoading ? 'Выполняется вход...' : 'Войти'}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-xs text-gray-500">
-            Ещё нет аккаунта?{' '}
-            <Link to="/registr" className="text-purple-600 dark:text-purple-400 font-semibold hover:underline">
+          <p className="mt-6 text-center text-xs text-zinc-500">
+            Нет учётной записи?{' '}
+            <Link to="/registr" className="text-violet-600 dark:text-violet-400 font-medium hover:underline">
               Зарегистрироваться
             </Link>
           </p>

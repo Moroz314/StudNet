@@ -9,58 +9,66 @@ export default function CreateWorkspace() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { projectId } = useParams();
-  const { workspaceLoading, error } = useSelector(state => state.projects);
+  const { workspaceLoading, error } = useSelector((state) => state.projects);
 
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    create_chat: true
+    create_chat: true,
   });
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]: type === 'checkbox' ? checked : value,
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
     try {
       const result = await dispatch(createWorkspace({ projectId, workspaceData: formData }));
       if (result.meta.requestStatus === 'fulfilled') {
         navigate(`/projects/${projectId}`);
       }
-    } catch (error) {
-      console.error('Error creating workspace:', error);
+    } catch (err) {
+      console.error('Error creating workspace:', err);
     }
   };
+
+  const inputCls =
+    'w-full px-3.5 py-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-violet-500 transition-colors';
 
   return (
     <Header>
       <div className="max-w-2xl mx-auto">
-        <div className="bg-gray-900/80 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h1 className="text-2xl font-bold text-white">Создание рабочего пространства</h1>
+        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-7">
+          <div className="flex items-center justify-between mb-6 pb-4 border-b border-zinc-200 dark:border-zinc-800">
+            <div>
+              <div className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-0.5">Workspace</div>
+              <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">
+                Новое рабочее пространство
+              </h1>
+            </div>
             <button
               onClick={() => navigate(`/projects/${projectId}`)}
-              className="p-2 hover:bg-gray-800 rounded-lg transition-colors text-white"
+              className="p-2 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+              aria-label="Закрыть"
             >
-              <FiX size={20} />
+              <FiX size={19} />
             </button>
           </div>
 
           {error && (
-            <div className="mb-4 p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-200">
+            <div className="mb-5 p-3.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-sm">
               {typeof error === 'string' ? error : error.detail || 'Ошибка при создании рабочего пространства'}
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-gray-300 text-sm font-medium mb-2">
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Название рабочего пространства *
               </label>
               <input
@@ -69,55 +77,48 @@ export default function CreateWorkspace() {
                 value={formData.name}
                 onChange={handleInputChange}
                 required
-                className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300"
-                placeholder="Введите название рабочего пространства"
+                className={inputCls}
+                placeholder="Например: ML-эксперименты или Frontend"
               />
             </div>
 
             <div>
-              <label className="block text-gray-300 text-sm font-medium mb-2">
-                Описание рабочего пространства
-              </label>
+              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Описание</label>
               <textarea
                 name="description"
                 value={formData.description}
                 onChange={handleInputChange}
                 rows={4}
-                className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 resize-none"
-                placeholder="Опишите рабочее пространство..."
+                className={`${inputCls} resize-none`}
+                placeholder="Цели и область ответственности этого направления..."
               />
             </div>
 
-            <div className="space-y-4">
-              <label className="block text-gray-300 text-sm font-medium mb-3">
-                Настройки рабочего пространства
-              </label>
-              <label className="flex items-center text-gray-300 hover:text-white cursor-pointer">
-                <input
-                  type="checkbox"
-                  name="create_chat"
-                  checked={formData.create_chat}
-                  onChange={handleInputChange}
-                  className="mr-3 rounded border-gray-600 bg-gray-700 text-purple-600 focus:ring-purple-500"
-                />
-                <span>Создать чат для общения</span>
-              </label>
-            </div>
+            <label className="flex items-center gap-2.5 text-sm text-zinc-700 dark:text-zinc-300 cursor-pointer">
+              <input
+                type="checkbox"
+                name="create_chat"
+                checked={formData.create_chat}
+                onChange={handleInputChange}
+                className="rounded border-zinc-300 dark:border-zinc-700 text-violet-600 focus:ring-violet-500"
+              />
+              <span>Создать отдельный чат пространства</span>
+            </label>
 
-            <div className="flex gap-3 pt-4">
+            <div className="flex flex-col-reverse sm:flex-row gap-2.5 pt-4 border-t border-zinc-200 dark:border-zinc-800">
               <button
                 type="button"
                 onClick={() => navigate(`/projects/${projectId}`)}
-                className="px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+                className="px-5 py-2.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-sm font-medium transition-colors"
               >
                 Отмена
               </button>
               <button
                 type="submit"
                 disabled={workspaceLoading}
-                className="flex-1 px-6 py-3 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 text-white rounded-lg transition-colors font-medium"
+                className="flex-1 px-5 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-sm font-semibold transition-colors"
               >
-                {workspaceLoading ? 'Создание...' : 'Создать рабочее пространство'}
+                {workspaceLoading ? 'Создание...' : 'Создать пространство'}
               </button>
             </div>
           </form>

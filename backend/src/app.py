@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def _run_schema_migrations():
-    """Idempotent column additions so existing PostgreSQL databases upgrade safely."""
+    """Idempotent column additions and data repairs so existing PostgreSQL databases upgrade safely."""
     migrations = [
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS reactions JSONB DEFAULT '{}'::jsonb",
         "ALTER TABLE messages ADD COLUMN IF NOT EXISTS is_pinned BOOLEAN DEFAULT FALSE",
@@ -25,6 +25,10 @@ def _run_schema_migrations():
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS position INTEGER DEFAULT 0",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS tags VARCHAR[] DEFAULT ARRAY[]::VARCHAR[]",
         "ALTER TABLE tasks ADD COLUMN IF NOT EXISTS checklist JSONB DEFAULT '[]'::jsonb",
+        # Heal legacy seeded relationships that used 'accepted' instead of RelationshipStatus.FRIEND ('friend')
+        "UPDATE relationships SET status = 'friend' WHERE status = 'accepted'",
+        # Heal any messages whose read_by became a JSONB array due to double-encoded JSON concatenation
+        "UPDATE messages SET read_by = '{}'::jsonb WHERE read_by IS NOT NULL AND jsonb_typeof(read_by) <> 'object'",
     ]
     with engine.begin() as conn:
         for sql in migrations:

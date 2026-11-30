@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import Header from '../ui/Header';
-import { GoBell, GoCheck, GoClock, GoProject, GoPerson } from 'react-icons/go';
+import { FiBell, FiCheckCircle, FiClock, FiFolder, FiUser } from 'react-icons/fi';
 import { projectsAPI, relationshipsAPI, formatApiError } from '../services/api';
 
 function formatRuDateTime(value) {
@@ -106,7 +106,6 @@ export default function Notifications() {
     });
 
     const friendNotifs = (friendRequests.incoming || []).map((req) => {
-      // Backend returns flat user fields on incoming requests (name, lastname, username, user_id)
       const u = req.user || req;
       const fromName = [u?.name, u?.lastname].filter(Boolean).join(' ').trim();
       const fromUser = u?.username ? `@${u.username}` : '';
@@ -133,32 +132,32 @@ export default function Notifications() {
   return (
     <Header>
       <div className="max-w-4xl mx-auto space-y-5">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-purple-600/15 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-              <GoBell className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-lg bg-violet-500/10 border border-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center">
+              <FiBell size={18} />
             </div>
             <div>
-              <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white">Уведомления</h1>
-              <p className="text-xs text-gray-500">Приглашения в проекты и заявки в друзья</p>
+              <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Уведомления</h1>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">Приглашения в проекты и заявки в друзья</p>
             </div>
           </div>
 
-          <span className="px-3 py-1 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs font-bold">
+          <span className="px-2.5 py-1 rounded-md bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium tabular-nums">
             Активных: {notifications.length}
           </span>
         </div>
 
         {error && (
-          <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-sm flex items-center justify-between">
+          <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-sm flex items-center justify-between">
             <span>{error}</span>
-            <button onClick={loadAll} className="text-xs font-semibold underline">
+            <button onClick={loadAll} className="text-xs font-medium underline">
               Обновить
             </button>
           </div>
         )}
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {[
             { id: 'all', label: `Все (${notifications.length})` },
             { id: 'project', label: `Проекты (${invitations.length})` },
@@ -167,10 +166,10 @@ export default function Notifications() {
             <button
               key={f.id}
               onClick={() => setFilter(f.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors tabular-nums ${
                 filter === f.id
-                  ? 'bg-purple-600 text-white'
-                  : 'bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-300'
+                  ? 'bg-violet-600 text-white'
+                  : 'bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:border-violet-500/60'
               }`}
             >
               {f.label}
@@ -180,16 +179,18 @@ export default function Notifications() {
 
         <div className="space-y-3">
           {loading ? (
-            <div className="py-12 text-center text-gray-400 text-sm">Загрузка уведомлений...</div>
+            <div className="py-12 text-center text-zinc-400 text-sm">Загрузка уведомлений...</div>
           ) : filtered.length === 0 ? (
-            <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 py-14 text-center">
-              <GoCheck className="w-10 h-10 mx-auto text-emerald-500 mb-2" />
-              <div className="font-bold text-gray-900 dark:text-white">Все уведомления разобраны</div>
-              <p className="text-xs text-gray-500 mt-1">Новые приглашения и заявки появятся здесь автоматически.</p>
+            <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 py-14 text-center">
+              <FiCheckCircle className="w-9 h-9 mx-auto text-emerald-500 mb-2.5" />
+              <div className="font-semibold text-zinc-900 dark:text-zinc-100">Все уведомления разобраны</div>
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                Новые приглашения и заявки появятся здесь автоматически.
+              </p>
             </div>
           ) : (
             filtered.map((n) => {
-              const Icon = n.type === 'project' ? GoProject : GoPerson;
+              const Icon = n.type === 'project' ? FiFolder : FiUser;
               const inv = n.invitation;
               const fr = n.friendRequest;
               const isBusy = Boolean((inv && responding[inv.id]) || (fr && responding[`fr-${fr.user_id}`]));
@@ -197,27 +198,32 @@ export default function Notifications() {
               return (
                 <div
                   key={n.id}
-                  className="p-4 rounded-2xl bg-white dark:bg-[#101423] border border-purple-500/35 shadow-sm flex items-start gap-3.5"
+                  className="p-4 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-start gap-3.5"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 mt-0.5">
-                    <Icon size={18} />
+                  <div className="w-9 h-9 rounded-lg bg-violet-500/10 border border-violet-500/20 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Icon size={16} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                       {n.link ? (
-                        <Link to={n.link} className="font-bold text-sm text-gray-900 dark:text-white hover:text-purple-500 truncate">
+                        <Link
+                          to={n.link}
+                          className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 hover:text-violet-600 dark:hover:text-violet-400 truncate"
+                        >
                           {n.title}
                         </Link>
                       ) : (
-                        <span className="font-bold text-sm text-gray-900 dark:text-white truncate">{n.title}</span>
+                        <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          {n.title}
+                        </span>
                       )}
                       {n.time && (
-                        <span className="text-[11px] text-gray-400 flex items-center gap-1 shrink-0">
-                          <GoClock size={11} /> {n.time}
+                        <span className="text-[11px] font-mono text-zinc-400 flex items-center gap-1 shrink-0">
+                          <FiClock size={11} /> {n.time}
                         </span>
                       )}
                     </div>
-                    <p className="text-sm text-gray-600 dark:text-gray-300">{n.description}</p>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-300">{n.description}</p>
 
                     <div className="mt-3 flex flex-wrap gap-2">
                       {inv && (
@@ -225,14 +231,14 @@ export default function Notifications() {
                           <button
                             disabled={isBusy}
                             onClick={() => handleRespondProject(inv.id, 'accept')}
-                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-medium"
                           >
                             Принять
                           </button>
                           <button
                             disabled={isBusy}
                             onClick={() => handleRespondProject(inv.id, 'reject')}
-                            className="px-3.5 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-red-500 hover:text-white text-gray-700 dark:text-gray-300 text-xs font-semibold"
+                            className="px-3.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-[#18181b] hover:bg-red-500 hover:text-white text-zinc-700 dark:text-zinc-300 text-xs font-medium transition-colors"
                           >
                             Отклонить
                           </button>
@@ -243,14 +249,14 @@ export default function Notifications() {
                           <button
                             disabled={isBusy}
                             onClick={() => handleRespondFriend(fr.user_id, 'accept')}
-                            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold"
+                            className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-medium"
                           >
                             Принять в друзья
                           </button>
                           <button
                             disabled={isBusy}
                             onClick={() => handleRespondFriend(fr.user_id, 'reject')}
-                            className="px-3.5 py-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-red-500 hover:text-white text-gray-700 dark:text-gray-300 text-xs font-semibold"
+                            className="px-3.5 py-1.5 rounded-lg bg-zinc-100 dark:bg-[#18181b] hover:bg-red-500 hover:text-white text-zinc-700 dark:text-zinc-300 text-xs font-medium transition-colors"
                           >
                             Отклонить
                           </button>

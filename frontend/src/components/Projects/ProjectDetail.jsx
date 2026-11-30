@@ -1,1304 +1,1187 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { FiArrowLeft, FiUsers, FiCalendar, FiTag, FiMessageSquare, FiSettings, FiPlus, FiX, FiSearch, FiEdit2, FiLogOut, FiBriefcase } from 'react-icons/fi';
+import {
+  FiArrowLeft,
+  FiUsers,
+  FiCalendar,
+  FiTag,
+  FiMessageSquare,
+  FiSettings,
+  FiPlus,
+  FiX,
+  FiSearch,
+  FiEdit2,
+  FiLogOut,
+  FiBriefcase,
+  FiLayers,
+  FiExternalLink,
+  FiCheck,
+} from 'react-icons/fi';
 import Header from '../../ui/Header';
-import { fetchProject, fetchProjectParticipants, createProjectInvitations, updateParticipantStatus, leaveProject, updateProject } from '../../store/slices/projects';
+import {
+  fetchProject,
+  fetchProjectParticipants,
+  createProjectInvitations,
+  updateParticipantStatus,
+  leaveProject,
+  updateProject,
+} from '../../store/slices/projects';
 import { useUserSearch } from '../../hooks/useUserSearch';
-import { channelAPI } from '../../services/api';
-import { feedAPI } from '../../services/api';
+import { channelAPI, feedAPI, normalizeAssetUrl } from '../../services/api';
 import ProjectAnnouncementsTab from './ProjectAnnouncementsTab';
 
+const CATEGORY_OPTIONS = [
+  { value: 'technology', label: 'Технологии и IT' },
+  { value: 'science', label: 'Наука' },
+  { value: 'mathematics', label: 'Математика' },
+  { value: 'physics', label: 'Физика' },
+  { value: 'chemistry', label: 'Химия' },
+  { value: 'biology', label: 'Биология' },
+  { value: 'medicine', label: 'Медицина' },
+  { value: 'engineering', label: 'Инженерия' },
+  { value: 'art', label: 'Искусство' },
+  { value: 'design', label: 'Дизайн' },
+  { value: 'music', label: 'Музыка' },
+  { value: 'literature', label: 'Литература' },
+  { value: 'linguistics', label: 'Лингвистика' },
+  { value: 'history', label: 'История' },
+  { value: 'philosophy', label: 'Философия' },
+  { value: 'economics', label: 'Экономика' },
+  { value: 'business', label: 'Бизнес' },
+  { value: 'marketing', label: 'Маркетинг' },
+  { value: 'education', label: 'Образование' },
+  { value: 'environment', label: 'Экология' },
+  { value: 'social', label: 'Социальные проекты' },
+  { value: 'other', label: 'Другое' },
+];
+
 export default function ProjectDetail() {
-    const { projectId } = useParams();
-    const dispatch = useDispatch();
-    const navigate = useNavigate();
-    const { currentProject, isLoading, error } = useSelector(state => state.projects);
-    const [activeTab, setActiveTab] = useState('overview');
+  const { projectId } = useParams();
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const { currentProject, isLoading, error } = useSelector((state) => state.projects);
+  const { profile } = useSelector((state) => state.profile);
+  const currentUserId = profile?.user_id || profile?.id;
 
-    useEffect(() => {
-        if (projectId) {
-            dispatch(fetchProject(projectId));
-            dispatch(fetchProjectParticipants(projectId));
-        }
-    }, [dispatch, projectId]);
-
-      const categoryOptions = [
-    { value: 'technology', label: 'Технологии и IT' },
-    { value: 'science', label: 'Наука' },
-    { value: 'mathematics', label: 'Математика' },
-    { value: 'physics', label: 'Физика' },
-    { value: 'chemistry', label: 'Химия' },
-    { value: 'biology', label: 'Биология' },
-    { value: 'medicine', label: 'Медицина' },
-    { value: 'engineering', label: 'Инженерия' },
-    { value: 'art', label: 'Искусство' },
-    { value: 'design', label: 'Дизайн' },
-    { value: 'music', label: 'Музыка' },
-    { value: 'literature', label: 'Литература' },
-    { value: 'linguistics', label: 'Лингвистика' },
-    { value: 'history', label: 'История' },
-    { value: 'philosophy', label: 'Философия' },
-    { value: 'economics', label: 'Экономика' },
-    { value: 'business', label: 'Бизнес' },
-    { value: 'marketing', label: 'Маркетинг' },
-    { value: 'education', label: 'Образование' },
-    { value: 'environment', label: 'Экология' },
-    { value: 'social', label: 'Социальные проекты' },
-    { value: 'other', label: 'Другое' },
-  ];
-
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    tags: [],
-    create_chat: true,
-    category: ''
-  });
-
+  const [activeTab, setActiveTab] = useState('overview');
+  const [formData, setFormData] = useState({ name: '', description: '', tags: [], create_chat: true, category: '' });
   const [newTag, setNewTag] = useState('');
+  const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
+  const [selectedUsers, setSelectedUsers] = useState([]);
+  const [showStatusModal, setShowStatusModal] = useState(false);
+  const [selectedParticipant, setSelectedParticipant] = useState(null);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const [showAddLinkModal, setShowAddLinkModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [newLinkUrl, setNewLinkUrl] = useState('');
+  const [projectChannel, setProjectChannel] = useState(null);
+  const [channelName, setChannelName] = useState('');
+  const [channelDescription, setChannelDescription] = useState('');
+  const [channelLoading, setChannelLoading] = useState(false);
+  const [isPublishedToFeed, setIsPublishedToFeed] = useState(false);
+
+  const { searchQuery, setSearchQuery, results, isSearching, error: searchError, searchUsers, clearSearch } =
+    useUserSearch(currentUserId);
+
+  useEffect(() => {
+    if (projectId) {
+      dispatch(fetchProject(projectId));
+      dispatch(fetchProjectParticipants(projectId));
+    }
+  }, [dispatch, projectId]);
+
+  useEffect(() => {
+    if (searchQuery) searchUsers(searchQuery);
+  }, [searchQuery, searchUsers]);
+
+  useEffect(() => {
+    if (!currentProject) return;
+    setFormData((prev) => ({
+      ...prev,
+      name: currentProject.name || prev.name || '',
+      description: currentProject.description || prev.description || '',
+      tags: currentProject.tags || prev.tags || [],
+      category: currentProject.category || prev.category || '',
+    }));
+  }, [currentProject]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    channelAPI
+      .getProjectChannel(projectId)
+      .then((res) => {
+        const data = res?.data || null;
+        setProjectChannel(data);
+        if (data) {
+          setChannelName(data.name || '');
+          setChannelDescription(data.description || '');
+        }
+      })
+      .catch(() => setProjectChannel(null));
+
+    feedAPI
+      .getPostByProject(projectId)
+      .then(() => setIsPublishedToFeed(true))
+      .catch(() => setIsPublishedToFeed(false));
+  }, [projectId]);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
+    setFormData((prev) => ({ ...prev, [name]: type === 'checkbox' ? checked : value }));
   };
 
   const addTag = () => {
-    if (newTag.trim() && !formData.tags.includes(newTag.trim())) {
-      setFormData(prev => ({
-        ...prev,
-        tags: [...prev.tags, newTag.trim()]
-      }));
+    const cleaned = newTag.trim();
+    if (cleaned && !formData.tags.includes(cleaned)) {
+      setFormData((prev) => ({ ...prev, tags: [...prev.tags, cleaned] }));
       setNewTag('');
     }
   };
 
-  const removeTag = (tagToRemove) => {
-    setFormData(prev => ({
-      ...prev,
-      tags: prev.tags.filter(tag => tag !== tagToRemove)
-    }));
-  };
+  const removeTag = (tagToRemove) =>
+    setFormData((prev) => ({ ...prev, tags: prev.tags.filter((tag) => tag !== tagToRemove) }));
 
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addTag();
+  const getStatusBadge = (status) => {
+    switch (status) {
+      case 'active':
+        return { label: 'Активный', cls: 'text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/25' };
+      case 'published':
+        return { label: 'Опубликован в ленте', cls: 'text-violet-700 dark:text-violet-300 bg-violet-500/10 border-violet-500/25' };
+      case 'completed':
+        return { label: 'Завершён', cls: 'text-sky-700 dark:text-sky-400 bg-sky-500/10 border-sky-500/25' };
+      case 'archived':
+        return { label: 'В архиве', cls: 'text-zinc-600 dark:text-zinc-400 bg-zinc-500/10 border-zinc-500/25' };
+      default:
+        return { label: status || 'Черновик', cls: 'text-zinc-600 dark:text-zinc-400 bg-zinc-500/10 border-zinc-500/25' };
     }
   };
 
-
-    const getStatusColor = (status) => {
-        switch (status) {
-            case 'active':
-                return 'text-green-400 bg-green-900/20 border-green-800';
-            case 'published':
-            case 'completed':
-                return 'text-blue-400 bg-blue-900/20 border-blue-800';
-            case 'archived':
-                return 'text-gray-400 bg-gray-900/20 border-gray-800';
-            default:
-                return 'text-gray-400 bg-gray-900/20 border-gray-800';
-        }
-    };
-
-    const getStatusText = (status) => {
-        switch (status) {
-            case 'active':
-                return 'Активный';
-            case 'published':
-                return 'Опубликован в ленте';
-            case 'completed':
-                return 'Завершенный';
-            case 'archived':
-                return 'Архивированный';
-            default:
-                return status;
-        }
-    };
-
-    const getParticipantStatusText = (status) => {
-        switch (status) {
-            case 'owner':
-                return 'Владелец';
-            case 'admin':
-                return 'Администратор';
-            case 'editor':
-                return 'Редактор';
-            case 'viewer':
-                return 'Наблюдатель';
-            default:
-                return status;
-        }
-    };
-
-    const { profile } = useSelector(state => state.profile);
-    const currentUserId = profile?.user_id;
-    const getUserProfileFromParticipant = (participant) => {
-        const p = participant || {};
-        const u = p.user_profile || p.invited_user || p.user || {};
-        return {
-            user_id: p.user_id ?? u.user_id,
-            name: u.name ?? p.name,
-            lastname: u.lastname ?? p.lastname,
-            username: u.username ?? p.username,
-            avatar_path: u.avatar_path ?? u.avatar_url ?? p.avatar_path ?? p.avatar_url,
-        };
-    };
-
-    const participantsList = Array.isArray(currentProject?.participants) ? currentProject.participants : [];
-    const currentParticipant = participantsList.find(p => p.user_id === currentUserId);
-    const isCreator = currentProject?.created_by === currentUserId;
-    const canManageParticipants = isCreator || currentParticipant?.status === 'owner' || currentParticipant?.status === 'admin';
-
-    const displayParticipants = (() => {
-        const list = [...participantsList];
-        const creatorId = currentProject?.created_by;
-        const hasCreator = creatorId && list.some(p => p.user_id === creatorId);
-        if (!hasCreator && currentProject?.creator?.user_id) {
-            list.unshift({
-                id: `creator-${currentProject.creator.user_id}`,
-                user_id: currentProject.creator.user_id,
-                status: 'owner',
-                joined_at: currentProject.created_at,
-                user_profile: {
-                    name: currentProject.creator.name,
-                    lastname: currentProject.creator.lastname,
-                    username: currentProject.creator.username,
-                    avatar_path: currentProject.creator.avatar_path || currentProject.creator.avatar_url,
-                }
-            });
-        }
-        return list;
-    })();
-
-    
-    const [showAddParticipantModal, setShowAddParticipantModal] = useState(false);
-    const [selectedUsers, setSelectedUsers] = useState([]);
-    const [showStatusModal, setShowStatusModal] = useState(false);
-    const [selectedParticipant, setSelectedParticipant] = useState(null);
-    const [isLeaving, setIsLeaving] = useState(false);
-    const [showAddLinkModal, setShowAddLinkModal] = useState(false);
-    const [showSettingsModal, setShowSettingsModal] = useState(false);
-    const [newLinkUrl, setNewLinkUrl] = useState('');
-    const [projectChannel, setProjectChannel] = useState(null);
-    const [channelName, setChannelName] = useState('');
-    const [channelDescription, setChannelDescription] = useState('');
-    const [channelLoading, setChannelLoading] = useState(false);
-    const [isPublishedToFeed, setIsPublishedToFeed] = useState(false);
-
-    const { searchQuery, setSearchQuery, results, isSearching, error: searchError, searchUsers, clearSearch } = useUserSearch(currentUserId);
-    
-    useEffect(() => {
-        if (searchQuery) {
-            searchUsers(searchQuery);
-        }
-    }, [searchQuery, searchUsers]);
-
-    useEffect(() => {
-        if (!currentProject) return
-        setFormData((prev) => ({
-        name: currentProject.name || prev.name || '',           
-        description: currentProject.description || prev.description || '',
-        tags: currentProject.tags || prev.tags || [],
-        category: currentProject.category || prev.category || '',
-        }))
-    }, [currentProject])
-
-    useEffect(() => {
-        const loadProjectChannel = async () => {
-            if (!projectId) return;
-            try {
-                const response = await channelAPI.getProjectChannel(projectId);
-                const data = response?.data || null;
-                setProjectChannel(data);
-                if (data) {
-                    setChannelName(data.name || '');
-                    setChannelDescription(data.description || '');
-                }
-            } catch (e) {
-                setProjectChannel(null);
-            }
-        };
-        loadProjectChannel();
-    }, [projectId]);
-
-    useEffect(() => {
-        const checkPublished = async () => {
-            if (!projectId) return;
-            try {
-                await feedAPI.getProjectDetail(projectId);
-                setIsPublishedToFeed(true);
-            } catch {
-                setIsPublishedToFeed(false);
-            }
-        };
-        checkPublished();
-    }, [projectId]);
-
-    // Фильтруем уже добавленных участников
-    const existingParticipantIds = currentProject?.participants?.map(p => p.user_id) || [];
-    const availableUsers = results.filter(user => !existingParticipantIds.includes(user.user_id));
-
-    const handleAddParticipants = async () => {
-        if (selectedUsers.length === 0) return;
-        
-        try {
-            const userIds = selectedUsers.map(u => u.user_id);
-            await dispatch(createProjectInvitations({ projectId, userIds })).unwrap();
-            setSelectedUsers([]);
-            setShowAddParticipantModal(false);
-            clearSearch();
-            dispatch(fetchProject(projectId));
-        } catch (error) {
-            console.error('Failed to add participants:', error);
-        }
-    };
-
-    const handleUpdateStatus = async (newStatus) => {
-        if (!selectedParticipant) return;
-        
-        try {
-            await dispatch(updateParticipantStatus({
-                projectId,
-                participantUserId: selectedParticipant.user_id,
-                status: newStatus
-            })).unwrap();
-            setShowStatusModal(false);
-            setSelectedParticipant(null);
-            dispatch(fetchProject(projectId));
-        } catch (error) {
-            console.error('Failed to update status:', error);
-        }
-    };
-
-    const handleLeaveProject = async () => {
-        if (!window.confirm('Вы уверены, что хотите покинуть проект?')) return;
-        
-        setIsLeaving(true);
-        try {
-            await dispatch(leaveProject(projectId)).unwrap();
-            navigate('/projects');
-        } catch (error) {
-            console.error('Failed to leave project:', error);
-            setIsLeaving(false);
-        }
-    };
-
-    const getDisplayName = (url) => {
-        try {
-            const u = (url || '').startsWith('http') ? url : 'https://' + url;
-            return new URL(u).hostname.replace(/^www\./, '');
-        } catch { return url || 'Ссылка'; }
-    };
-    const normalizeLink = (item) => {
-        if (typeof item === 'string') return { name: getDisplayName(item), link: item };
-        return { name: item?.name ?? item?.title ?? getDisplayName(item?.link || item?.url), link: item?.link ?? item?.url ?? '' };
-    };
-
-    const projectLinksList = (currentProject?.links || []).map(normalizeLink).filter((l) => l.link);
-
-    const handleAddProjectLink = async () => {
-        const url = newLinkUrl.trim();
-        if (!url) return;
-        const current = (currentProject?.links || []).map((l) => (typeof l === 'string' ? l : l?.link || l?.url)).filter(Boolean);
-        const updated = [...current, url];
-        try {
-            await dispatch(updateProject({ projectId, projectData: { links: updated } })).unwrap();
-            dispatch(fetchProject(projectId));
-            setNewLinkUrl('');
-            setShowAddLinkModal(false);
-        } catch (err) {
-            console.error('Failed to add link:', err);
-        }
-    };
-
-    const handleRemoveProjectLink = async (index) => {
-        const current = (currentProject?.links || []).map((l) => (typeof l === 'string' ? l : l?.link || l?.url)).filter(Boolean);
-        const updated = current.filter((_, i) => i !== index);
-        try {
-            await dispatch(updateProject({ projectId, projectData: { links: updated } })).unwrap();
-            dispatch(fetchProject(projectId));
-        } catch (err) {
-            console.error('Failed to remove link:', err);
-        }
-    };
-
-    const handleCreateChannel = async () => {
-        if (!channelName.trim()) return;
-        try {
-            setChannelLoading(true);
-            const response = await channelAPI.createChannel({
-                name: channelName.trim(),
-                description: channelDescription.trim() || null,
-                project_id: projectId,
-            });
-            setProjectChannel(response?.data || null);
-        } catch (e) {
-            console.error('Failed to create channel:', e);
-            alert('Не удалось создать канал проекта');
-        } finally {
-            setChannelLoading(false);
-        }
-    };
-
-    const handleUpdateChannel = async () => {
-        if (!projectChannel?.id) return;
-        try {
-            setChannelLoading(true);
-            const response = await channelAPI.updateChannel(projectChannel.id, {
-                name: channelName.trim() || null,
-                description: channelDescription.trim() || null,
-            });
-            setProjectChannel(response?.data || { ...projectChannel, name: channelName, description: channelDescription });
-        } catch (e) {
-            console.error('Failed to update channel:', e);
-            alert('Не удалось обновить канал');
-        } finally {
-            setChannelLoading(false);
-        }
-    };
-
-    const handleUnpublishFromFeed = async () => {
-        try {
-            await feedAPI.unpublishProject(projectId);
-            setIsPublishedToFeed(false);
-            alert('Проект снят с публикации');
-        } catch (e) {
-            console.error('Failed to unpublish project:', e);
-            alert('Не удалось снять проект с публикации');
-        }
-    };
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        
-        try {
-            const payload = {
-                name: formData.name,
-                description: formData.description,
-                tags: formData.tags,
-            };
-            if (formData.category && formData.category.trim()) {
-                payload.category = formData.category;
-            }
-            const result = await dispatch(updateProject({ 
-                projectId, 
-                projectData: payload 
-            }));
-            
-            if (result.meta.requestStatus === 'fulfilled') {
-                setShowSettingsModal(false);
-                // Обновить данные проекта
-                dispatch(fetchProject(projectId));
-            } else {
-                console.error('Ошибка сохранения:', result.error);
-                alert('Не удалось сохранить изменения');
-            }
-        } catch (error) {
-            console.error('Error updating project:', error);
-            alert('Произошла ошибка при сохранении');
-        }
-    };
-
-    if (isLoading) {
-        return (
-            <Header>
-                <div className="max-w-6xl mx-auto">
-                    <div className="text-center py-8 text-gray-400">
-                        <p>Загрузка проекта...</p>
-                    </div>
-                </div>
-            </Header>
-        );
+  const getParticipantStatusText = (status) => {
+    switch (status) {
+      case 'owner':
+        return 'Владелец';
+      case 'admin':
+        return 'Администратор';
+      case 'editor':
+        return 'Редактор';
+      case 'viewer':
+        return 'Наблюдатель';
+      default:
+        return status;
     }
+  };
 
-    if (error) {
-        return (
-            <Header>
-                <div className="max-w-6xl mx-auto">
-                    <div className="text-center py-8 text-red-400">
-                        <p>Ошибка загрузки проекта</p>
-                        <p className="text-sm mt-2">{typeof error === 'string' ? error : error.detail || 'Попробуйте обновить страницу'}</p>
-                        <button
-                            onClick={() => navigate('/projects')}
-                            className="mt-4 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
-                        >
-                            Вернуться к проектам
-                        </button>
-                    </div>
-                </div>
-            </Header>
-        );
+  const getUserProfileFromParticipant = (participant) => {
+    const p = participant || {};
+    const u = p.user_profile || p.invited_user || p.user || {};
+    return {
+      user_id: p.user_id ?? u.user_id,
+      name: u.name ?? p.name,
+      lastname: u.lastname ?? p.lastname,
+      username: u.username ?? p.username,
+      avatar_path: normalizeAssetUrl(u.avatar_path ?? u.avatar_url ?? p.avatar_path ?? p.avatar_url),
+    };
+  };
+
+  const participantsList = Array.isArray(currentProject?.participants) ? currentProject.participants : [];
+  const currentParticipant = participantsList.find((p) => String(p.user_id) === String(currentUserId));
+  const isCreator = String(currentProject?.created_by) === String(currentUserId);
+  const canManageParticipants =
+    isCreator || currentParticipant?.status === 'owner' || currentParticipant?.status === 'admin';
+
+  const displayParticipants = (() => {
+    const list = [...participantsList];
+    const creatorId = currentProject?.created_by;
+    const hasCreator = creatorId && list.some((p) => String(p.user_id) === String(creatorId));
+    if (!hasCreator && currentProject?.creator?.user_id) {
+      list.unshift({
+        id: `creator-${currentProject.creator.user_id}`,
+        user_id: currentProject.creator.user_id,
+        status: 'owner',
+        joined_at: currentProject.created_at,
+        user_profile: currentProject.creator,
+      });
     }
+    return list;
+  })();
 
-    if (!currentProject) {
-        return (
-            <Header>
-                <div className="max-w-6xl mx-auto">
-                    <div className="text-center py-8 text-gray-400">
-                        <p>Проект не найден</p>
-                        <button
-                            onClick={() => navigate('/projects')}
-                            className="mt-4 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
-                        >
-                            Вернуться к проектам
-                        </button>
-                    </div>
-                </div>
-            </Header>
-        );
+  const existingParticipantIds = currentProject?.participants?.map((p) => p.user_id) || [];
+  const availableUsers = results.filter((user) => !existingParticipantIds.includes(user.user_id));
+
+  const handleAddParticipants = async () => {
+    if (selectedUsers.length === 0) return;
+    try {
+      const userIds = selectedUsers.map((u) => u.user_id);
+      await dispatch(createProjectInvitations({ projectId, userIds })).unwrap();
+      setSelectedUsers([]);
+      setShowAddParticipantModal(false);
+      clearSearch();
+      dispatch(fetchProject(projectId));
+    } catch (err) {
+      console.error('Failed to add participants:', err);
     }
+  };
 
+  const handleUpdateStatus = async (newStatus) => {
+    if (!selectedParticipant) return;
+    try {
+      await dispatch(
+        updateParticipantStatus({ projectId, participantUserId: selectedParticipant.user_id, status: newStatus })
+      ).unwrap();
+      setShowStatusModal(false);
+      setSelectedParticipant(null);
+      dispatch(fetchProject(projectId));
+    } catch (err) {
+      console.error('Failed to update status:', err);
+    }
+  };
+
+  const handleLeaveProject = async () => {
+    if (!window.confirm('Вы уверены, что хотите покинуть проект?')) return;
+    setIsLeaving(true);
+    try {
+      await dispatch(leaveProject(projectId)).unwrap();
+      navigate('/projects');
+    } catch (err) {
+      console.error('Failed to leave project:', err);
+      setIsLeaving(false);
+    }
+  };
+
+  const getDisplayName = (url) => {
+    try {
+      const u = (url || '').startsWith('http') ? url : `https://${url}`;
+      return new URL(u).hostname.replace(/^www\./, '');
+    } catch {
+      return url || 'Ссылка';
+    }
+  };
+
+  const normalizeLink = (item) => {
+    if (typeof item === 'string') return { name: getDisplayName(item), link: item };
+    return {
+      name: item?.name ?? item?.title ?? getDisplayName(item?.link || item?.url),
+      link: item?.link ?? item?.url ?? '',
+    };
+  };
+
+  const projectLinksList = (currentProject?.links || []).map(normalizeLink).filter((l) => l.link);
+
+  const handleAddProjectLink = async () => {
+    const url = newLinkUrl.trim();
+    if (!url) return;
+    const current = (currentProject?.links || []).map((l) => (typeof l === 'string' ? l : l?.link || l?.url)).filter(Boolean);
+    try {
+      await dispatch(updateProject({ projectId, projectData: { links: [...current, url] } })).unwrap();
+      dispatch(fetchProject(projectId));
+      setNewLinkUrl('');
+      setShowAddLinkModal(false);
+    } catch (err) {
+      console.error('Failed to add link:', err);
+    }
+  };
+
+  const handleRemoveProjectLink = async (index) => {
+    const current = (currentProject?.links || []).map((l) => (typeof l === 'string' ? l : l?.link || l?.url)).filter(Boolean);
+    try {
+      await dispatch(updateProject({ projectId, projectData: { links: current.filter((_, i) => i !== index) } })).unwrap();
+      dispatch(fetchProject(projectId));
+    } catch (err) {
+      console.error('Failed to remove link:', err);
+    }
+  };
+
+  const handleCreateChannel = async () => {
+    if (!channelName.trim()) return;
+    try {
+      setChannelLoading(true);
+      const response = await channelAPI.createChannel({
+        name: channelName.trim(),
+        description: channelDescription.trim() || null,
+        project_id: projectId,
+      });
+      setProjectChannel(response?.data || null);
+    } catch {
+      alert('Не удалось создать канал проекта');
+    } finally {
+      setChannelLoading(false);
+    }
+  };
+
+  const handleUpdateChannel = async () => {
+    if (!projectChannel?.id) return;
+    try {
+      setChannelLoading(true);
+      const response = await channelAPI.updateChannel(projectChannel.id, {
+        name: channelName.trim() || null,
+        description: channelDescription.trim() || null,
+      });
+      setProjectChannel(response?.data || { ...projectChannel, name: channelName, description: channelDescription });
+    } catch {
+      alert('Не удалось обновить канал');
+    } finally {
+      setChannelLoading(false);
+    }
+  };
+
+  const handleUnpublishFromFeed = async () => {
+    try {
+      await feedAPI.unpublishProject(projectId);
+      setIsPublishedToFeed(false);
+    } catch {
+      alert('Не удалось снять проект с публикации');
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const payload = {
+        name: formData.name,
+        description: formData.description,
+        tags: formData.tags,
+      };
+      if (formData.category && formData.category.trim()) payload.category = formData.category;
+      const result = await dispatch(updateProject({ projectId, projectData: payload }));
+      if (result.meta.requestStatus === 'fulfilled') {
+        setShowSettingsModal(false);
+        dispatch(fetchProject(projectId));
+      } else {
+        alert('Не удалось сохранить изменения');
+      }
+    } catch {
+      alert('Произошла ошибка при сохранении');
+    }
+  };
+
+  const inputCls =
+    'w-full px-3.5 py-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-violet-500';
+
+  if (isLoading) {
     return (
-        <Header>
-            <div className="max-w-6xl mx-auto">
-                {/* Header */}
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 mb-6">
-                    <div className="flex items-start gap-3 sm:gap-4 min-w-0 flex-1">
-                        <button
-                            onClick={() => navigate('/projects')}
-                            className="p-2 hover:bg-gray-800 rounded-lg transition-colors text-white flex-shrink-0"
-                        >
-                            <FiArrowLeft size={20} />
-                        </button>
-                        <div className="min-w-0 flex-1">
-                            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-white break-words">{currentProject.name}</h1>
-                            <div className="flex flex-wrap items-center gap-2 sm:gap-4 mt-2">
-                                <span className={`px-3 py-1 rounded-full text-sm font-medium border ${getStatusColor(currentProject.status)}`}>
-                                    {getStatusText(currentProject.status)}
-                                </span>
-                                <span className="text-gray-400 text-sm">
-                                    Создан {new Date(currentProject.created_at).toLocaleDateString('ru-RU')}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                    <button
-                        onClick={() => setShowSettingsModal(true)}
-                        className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors flex items-center whitespace-nowrap flex-shrink-0 self-start">
-                        <FiSettings className="mr-2" />
-                        Настройки
-                    </button>
+      <Header>
+        <div className="max-w-6xl mx-auto py-12 text-center text-sm text-zinc-500">Загрузка проекта...</div>
+      </Header>
+    );
+  }
+
+  if (error || !currentProject) {
+    return (
+      <Header>
+        <div className="max-w-6xl mx-auto py-12 text-center">
+          <p className="text-sm text-red-500 mb-3">
+            {error ? (typeof error === 'string' ? error : error.detail || 'Ошибка загрузки проекта') : 'Проект не найден'}
+          </p>
+          <button
+            onClick={() => navigate('/projects')}
+            className="px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-medium"
+          >
+            Вернуться к проектам
+          </button>
+        </div>
+      </Header>
+    );
+  }
+
+  const statusMeta = getStatusBadge(currentProject.status);
+  const mainWorkspace = currentProject.workspaces?.find((w) => w.is_main) || currentProject.workspaces?.[0];
+
+  const tabs = [
+    { id: 'overview', label: 'Обзор' },
+    { id: 'workspaces', label: `Пространства (${currentProject.workspaces?.length || 0})` },
+    { id: 'participants', label: `Команда (${displayParticipants.length})` },
+    { id: 'announcements', label: 'Вакансии', icon: FiBriefcase },
+  ];
+
+  return (
+    <Header>
+      <div className="max-w-6xl mx-auto space-y-5">
+        {/* Project Header */}
+        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="flex items-start gap-3 min-w-0 flex-1">
+              <button
+                onClick={() => navigate('/projects')}
+                className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 shrink-0"
+                aria-label="К списку проектов"
+              >
+                <FiArrowLeft size={17} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 break-words">
+                  {currentProject.name}
+                </h1>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <span className={`px-2.5 py-0.5 rounded-md text-xs font-medium border ${statusMeta.cls}`}>
+                    {statusMeta.label}
+                  </span>
+                  <span className="text-zinc-500 text-xs tabular-nums">
+                    Создан {new Date(currentProject.created_at).toLocaleDateString('ru-RU')}
+                  </span>
                 </div>
-
-                {/* Tabs */}
-                <div className="border-b border-gray-700 mb-6 overflow-x-auto">
-                    <nav className="flex gap-4 sm:gap-8 min-w-max sm:min-w-0">
-                        <button
-                            onClick={() => setActiveTab('overview')}
-                            className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors whitespace-nowrap flex-shrink-0 ${
-                                activeTab === 'overview'
-                                    ? 'border-purple-500 text-purple-400'
-                                    : 'border-transparent text-gray-400 hover:text-gray-300'
-                            }`}
-                        >
-                            Обзор
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('participants')}
-                            className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors whitespace-nowrap flex-shrink-0 ${
-                                activeTab === 'participants'
-                                    ? 'border-purple-500 text-purple-400'
-                                    : 'border-transparent text-gray-400 hover:text-gray-300'
-                            }`}
-                        >
-                            Участники
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('workspaces')}
-                            className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors whitespace-nowrap flex-shrink-0 ${
-                                activeTab === 'workspaces'
-                                    ? 'border-purple-500 text-purple-400'
-                                    : 'border-transparent text-gray-400 hover:text-gray-300'
-                            }`}
-                        >
-                            Рабочие пространства
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('announcements')}
-                            className={`py-2 px-1 border-b-2 font-medium text-sm transition-colors inline-flex items-center gap-2 whitespace-nowrap flex-shrink-0 ${
-                                activeTab === 'announcements'
-                                    ? 'border-purple-500 text-purple-400'
-                                    : 'border-transparent text-gray-400 hover:text-gray-300'
-                            }`}
-                        >
-                            <FiBriefcase size={14} />
-                            Объявления
-                        </button>
-                    </nav>
-                </div>
-
-                {/* Tab Content */}
-                <div className="bg-gray-800/50 border border-gray-700 rounded-xl p-6 backdrop-blur-sm">
-                    {activeTab === 'overview' && (
-                        <div className="space-y-6">
-                            {/* Description */}
-                            <div>
-                                <h2 className="text-xl font-bold text-white mb-3">Описание проекта</h2>
-                             <p className="text-gray-300 break-words">
-                                    {currentProject.description || 'Описание отсутствует'}
-                                </p>
-                            </div>
-
-                            {/* Category */}
-                            <div>
-                                <h2 className="text-xl font-bold text-white mb-3">Категория</h2>
-                                <p className="text-gray-300 leading-relaxed">
-                                    {currentProject.category || 'Категория отсутствует'}
-                                </p>
-                            </div>
-                            
-
-                            {/* Tags */}
-                            {currentProject.tags && currentProject.tags.length > 0 && (
-                                <div>
-                                    <h3 className="text-lg font-semibold text-white mb-3 flex items-center">
-                                        <FiTag className="mr-2" />
-                                        Теги
-                                    </h3>
-                                    <div className="flex flex-wrap gap-2">
-                                        {currentProject.tags.map((tag, index) => (
-                                            <span
-                                                key={index}
-                                                className="px-3 py-1 bg-purple-900/40 text-purple-300 rounded-full text-sm font-medium border border-purple-800/50"
-                                            >
-                                                {tag}
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Ссылки проекта (соцсети, каналы) */}
-                            <div>
-                                <div className="flex items-center justify-between mb-3">
-                                    <h3 className="text-lg font-semibold text-white">Ссылки проекта</h3>
-                                    {canManageParticipants && (
-                                        <button
-                                            onClick={() => setShowAddLinkModal(true)}
-                                            className="flex items-center gap-2 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm"
-                                        >
-                                            <FiPlus size={14} />
-                                            Добавить ссылку
-                                        </button>
-                                    )}
-                                </div>
-                                {projectLinksList.length > 0 ? (
-                                    <div className="flex flex-wrap gap-3">
-                                        {projectLinksList.map((item, i) => (
-                                            <div key={i} className="flex items-center gap-2 px-4 py-2 bg-gray-700/50 rounded-lg group">
-                                                <a
-                                                    href={item.link}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="text-purple-400 hover:text-purple-300 font-medium"
-                                                >
-                                                    {item.name}
-                                                </a>
-                                                {canManageParticipants && (
-                                                    <button
-                                                        onClick={() => handleRemoveProjectLink(i)}
-                                                        className="text-gray-500 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
-                                                    >
-                                                        <FiX size={14} />
-                                                    </button>
-                                                )}
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <p className="text-gray-500 text-sm">
-                                        Ссылки на соцсети и каналы не добавлены.
-                                    </p>
-                                )}
-                            </div>
-
-                            <div className="rounded-xl border border-gray-700 bg-gray-900/40 p-4">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h3 className="text-lg font-semibold text-white">Канал проекта</h3>
-                                    {projectChannel && (
-                                        <span className="text-xs text-green-400 bg-green-900/20 border border-green-800 px-2 py-1 rounded-full">
-                                            Создан
-                                        </span>
-                                    )}
-                                </div>
-                                <p className="text-sm text-gray-400 mb-4">
-                                    Канал создается отдельно после проекта. Подписчики увидят его во вкладке каналов.
-                                </p>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-                                    <input
-                                        type="text"
-                                        value={channelName}
-                                        onChange={(e) => setChannelName(e.target.value)}
-                                        placeholder="Название канала"
-                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
-                                    />
-                                    <input
-                                        type="text"
-                                        value={channelDescription}
-                                        onChange={(e) => setChannelDescription(e.target.value)}
-                                        placeholder="Описание канала"
-                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    {!projectChannel ? (
-                                        <button
-                                            onClick={handleCreateChannel}
-                                            disabled={!channelName.trim() || channelLoading}
-                                            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg"
-                                        >
-                                            {channelLoading ? 'Создание...' : 'Создать канал'}
-                                        </button>
-                                    ) : (
-                                        <>
-                                            <button
-                                                onClick={handleUpdateChannel}
-                                                disabled={channelLoading}
-                                                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg"
-                                            >
-                                                {channelLoading ? 'Сохранение...' : 'Сохранить'}
-                                            </button>
-                                            <Link
-                                                to="/chats"
-                                                state={{ openChat: { ...projectChannel, type: 'channel' } }}
-                                                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg"
-                                            >
-                                                Открыть канал
-                                            </Link>
-                                        </>
-                                    )}
-                                </div>
-                            </div>
-
-                            <div className="rounded-xl border border-gray-700 bg-gray-900/40 p-4">
-                                <div className="flex items-center justify-between mb-3">
-                                    <h3 className="text-lg font-semibold text-white">Публикация в ленту</h3>
-                                    <span className={`text-xs px-2 py-1 rounded-full border ${isPublishedToFeed ? 'text-green-400 border-green-800 bg-green-900/20' : 'text-gray-400 border-gray-700 bg-gray-900/30'}`}>
-                                        {isPublishedToFeed ? 'Опубликован' : 'Не опубликован'}
-                                    </span>
-                                </div>
-                                <p className="text-sm text-gray-400 mb-3">
-                                    Создайте отдельную публичную страницу для ленты через полную форму.
-                                </p>
-                                <div className="flex items-center gap-2">
-                                    {!isPublishedToFeed ? (
-                                        <Link
-                                            to={`/projects/${projectId}/publish-feed`}
-                                            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg"
-                                        >
-                                            Открыть форму публикации
-                                        </Link>
-                                    ) : (
-                                        <button
-                                            onClick={handleUnpublishFromFeed}
-                                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg"
-                                        >
-                                            Снять с публикации
-                                        </button>
-                                    )}
-                                    <Link to="/feed" className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg">
-                                        Открыть ленту
-                                    </Link>
-                                </div>
-                            </div>
-
-                            {/* Creator Info */}
-                            {currentProject.creator && (
-                                <div>
-                                    <h3 className="text-lg font-semibold text-white mb-3">Создатель проекта</h3>
-                                    <div className="flex items-center gap-3 p-3 bg-gray-700/50 rounded-lg">
-                                        {currentProject.creator.avatar_path ? (
-                                            <img
-                                                src={currentProject.creator.avatar_path}
-                                                alt={`${currentProject.creator.name} ${currentProject.creator.lastname}`}
-                                                className="w-12 h-12 rounded-full object-cover"
-                                            />
-                                        ) : (
-                                            <div className="w-12 h-12 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold">
-                                                {currentProject.creator.name?.[0] || 'U'}
-                                            </div>
-                                        )}
-                                        <div>
-                                            <p className="text-white font-medium">
-                                                {currentProject.creator.name} {currentProject.creator.lastname}
-                                            </p>
-                                            <p className="text-gray-400 text-sm">@{currentProject.creator.username}</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Project Stats */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div className="bg-gray-700/50 rounded-lg p-4">
-                                    <div className="flex items-center gap-3">
-                                        <FiUsers className="text-purple-400" size={20} />
-                                        <div>
-                                            <p className="text-2xl font-bold text-white">
-                                                {displayParticipants.length}
-                                            </p>
-                                            <p className="text-gray-400 text-sm">Участников</p>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="bg-gray-700/50 rounded-lg p-4">
-                                    <div className="flex items-center gap-3">
-                                        <FiMessageSquare className="text-purple-400" size={20} />
-                                        <div>
-                                            <p className="text-2xl font-bold text-white">
-                                                {currentProject.workspaces?.length || 0}
-                                            </p>
-                                            <p className="text-gray-400 text-sm">Рабочих пространств</p>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div className="bg-gray-700/50 rounded-lg p-4">
-                                    <div className="flex items-center gap-3">
-                                        <FiCalendar className="text-purple-400" size={20} />
-                                        <div>
-                                            <p className="text-2xl font-bold text-white">
-                                                {Math.floor((new Date() - new Date(currentProject.created_at)) / (1000 * 60 * 60 * 24))}
-                                            </p>
-                                            <p className="text-gray-400 text-sm">Дней существует</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    {activeTab === 'participants' && (
-                        <div>
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-xl font-bold text-white">Участники проекта</h2>
-                                <div className="flex gap-2">
-                                    {canManageParticipants && (
-                                        <button
-                                            onClick={() => setShowAddParticipantModal(true)}
-                                            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors flex items-center"
-                                        >
-                                            <FiPlus className="mr-2" />
-                                            Отправить приглашение
-                                        </button>
-                                    )}
-                                    {currentParticipant && currentParticipant.status !== 'owner' && (
-                                        <button
-                                            onClick={handleLeaveProject}
-                                            disabled={isLeaving}
-                                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors flex items-center disabled:opacity-50"
-                                        >
-                                            <FiLogOut className="mr-2" />
-                                            {isLeaving ? 'Выход...' : 'Покинуть проект'}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                            {displayParticipants.length > 0 ? (
-                                <div className="space-y-3">
-                                    {displayParticipants.map((participant) => {
-                                        const up = getUserProfileFromParticipant(participant)
-                                        const fullName = `${up.name || ''} ${up.lastname || ''}`.trim() || 'Пользователь'
-                                        const initials = (up.name?.[0] || 'U').toUpperCase()
-
-                                        return (
-                                        <div key={participant.id || participant.user_id} className="flex items-center justify-between p-4 bg-gray-700/50 rounded-lg">
-                                            <div className="flex items-center gap-3">
-                                                {up.avatar_path ? (
-                                                    <img
-                                                        src={up.avatar_path}
-                                                        alt={fullName}
-                                                        className="w-10 h-10 rounded-full object-cover"
-                                                    />
-                                                ) : (
-                                                    <div className="w-10 h-10 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold text-sm">
-                                                        {initials}
-                                                    </div>
-                                                )}
-                                                <div>
-                                                    <p className="text-white font-medium">
-                                                        {fullName}
-                                                    </p>
-                                                    {up.username && (
-                                                        <p className="text-gray-400 text-sm">@{up.username}</p>
-                                                    )}
-                                                </div>
-                                            </div>
-                                            <div className="flex items-center gap-4">
-                                                <div className="text-right">
-                                                    <span className={`px-2 py-1 rounded text-xs font-medium ${
-                                                        participant.status === 'owner' ? 'bg-yellow-900/30 text-yellow-400' :
-                                                        participant.status === 'admin' ? 'bg-blue-900/30 text-blue-400' :
-                                                        participant.status === 'editor' ? 'bg-green-900/30 text-green-400' :
-                                                        'bg-gray-900/30 text-gray-400'
-                                                    }`}>
-                                                        {getParticipantStatusText(participant.status)}
-                                                    </span>
-                                                    <p className="text-gray-500 text-xs mt-1">
-                                                        Присоединился {new Date(participant.joined_at).toLocaleDateString('ru-RU')}
-                                                    </p>
-                                                </div>
-                                                {canManageParticipants && participant.status !== 'owner' && (
-                                                    <button
-                                                        onClick={() => {
-                                                            setSelectedParticipant(participant);
-                                                            setShowStatusModal(true);
-                                                        }}
-                                                        className="p-2 hover:bg-gray-600 rounded-lg transition-colors text-gray-400 hover:text-white"
-                                                        title="Изменить статус"
-                                                    >
-                                                        <FiEdit2 size={16} />
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </div>
-                                    )})}
-                                </div>
-                            ) : (
-                                <p className="text-gray-400 text-center py-8">Участники отсутствуют</p>
-                            )}
-                        </div>
-                    )}
-
-                    {activeTab === 'workspaces' && (
-                        <div>
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-xl font-bold text-white">Рабочие пространства</h2>
-                                <Link to={`/projects/${currentProject.id}/workspaces/create`}>
-                                    <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors flex items-center">
-                                        <FiPlus className="mr-2" />
-                                        Создать рабочее пространство
-                                    </button>
-                                </Link>
-                            </div>
-                            {currentProject.workspaces && currentProject.workspaces.length > 0 ? (
-                                <div className="space-y-4">
-                                    {currentProject.workspaces.map((workspace) => (
-                                        <Link 
-                                            key={workspace.id} 
-                                            to={`/projects/${currentProject.id}/workspaces/${workspace.id}`}
-                                            className="block p-4 bg-gray-700/50 rounded-lg hover:bg-gray-700/70 transition-colors cursor-pointer"
-                                        >
-                                            <div className="flex items-center justify-between mb-3">
-                                                <div>
-                                                    <h3 className="text-lg font-medium text-white">{workspace.name}</h3>
-                                                    <p className="text-gray-400 text-sm">{workspace.description || 'Нет описания'}</p>
-                                                </div>
-                                                {workspace.is_main && (
-                                                    <span className="px-2 py-1 bg-purple-900/30 text-purple-400 rounded text-xs font-medium">
-                                                        Основное
-                                                    </span>
-                                                )}
-                                            </div>
-                                            {workspace.chat && (
-                                                <div className="flex items-center gap-2 text-sm">
-                                                    <FiMessageSquare className="text-gray-400" size={16} />
-                                                    <span className="text-gray-300">
-                                                        Чат: {workspace.chat.name}
-                                                    </span>
-                                                    <span className={`px-2 py-0.5 rounded text-xs ${
-                                                        workspace.chat.is_active ? 'bg-green-900/30 text-green-400' : 'bg-gray-900/30 text-gray-400'
-                                                    }`}>
-                                                        {workspace.chat.is_active ? 'Активен' : 'Неактивен'}
-                                                    </span>
-                                                </div>
-                                            )}
-                                            <p className="text-gray-500 text-xs mt-2">
-                                                Создано {new Date(workspace.created_at).toLocaleDateString('ru-RU')}
-                                            </p>
-                                        </Link>
-                                    ))}
-                                </div>
-                            ) : (
-                                <div className="text-center py-8">
-                                    <p className="text-gray-400 mb-4">Рабочие пространства отсутствуют</p>
-                                    <Link to={`/projects/${currentProject.id}/workspaces/create`}>
-                                        <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
-                                            Создать первое рабочее пространство
-                                        </button>
-                                    </Link>
-                                </div>
-                            )}
-                        </div>
-                    )}
-
-                    {activeTab === 'announcements' && (
-                        <ProjectAnnouncementsTab
-                            projectId={currentProject.id}
-                            workspaces={currentProject.workspaces || []}
-                            canCreate={isCreator || currentParticipant?.status === 'owner' || currentParticipant?.status === 'admin'}
-                            canManageAnnouncements={canManageParticipants}
-                        />
-                    )}
-                </div>
+              </div>
             </div>
 
-            {/* Add Participant Modal */}
-            {showAddParticipantModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-gray-800 rounded-xl p-6 w-full max-w-md">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-xl font-bold text-white">Отправить приглашение в проект</h3>
-                            <button
-                                onClick={() => {
-                                    setShowAddParticipantModal(false);
-                                    setSelectedUsers([]);
-                                    clearSearch();
-                                }}
-                                className="text-gray-400 hover:text-white"
-                            >
-                                <FiX size={20} />
-                            </button>
-                        </div>
-                        
-                        <div className="mb-4">
-                            <div className="relative">
-                                <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
-                                <input
-                                    type="text"
-                                    placeholder="Поиск пользователей..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="w-full pl-10 pr-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-                                />
-                            </div>
-                            
-                            {isSearching && (
-                                <p className="text-gray-400 text-sm mt-2">Поиск...</p>
-                            )}
-                            
-                            {searchError && (
-                                <p className="text-red-400 text-sm mt-2">{searchError}</p>
-                            )}
-                            
-                            {availableUsers.length > 0 && (
-                                <div className="mt-2 max-h-60 overflow-y-auto bg-gray-900/50 rounded-lg">
-                                    {availableUsers.map((user) => {
-                                        const isSelected = selectedUsers.some(u => u.user_id === user.user_id);
-                                        return (
-                                            <div
-                                                key={user.user_id}
-                                                onClick={() => {
-                                                    if (isSelected) {
-                                                        setSelectedUsers(selectedUsers.filter(u => u.user_id !== user.user_id));
-                                                    } else {
-                                                        setSelectedUsers([...selectedUsers, user]);
-                                                    }
-                                                }}
-                                                className={`p-3 cursor-pointer hover:bg-gray-700/50 transition-colors flex items-center gap-3 ${
-                                                    isSelected ? 'bg-purple-900/30' : ''
-                                                }`}
-                                            >
-                                                {user.avatar_path ? (
-                                                    <img src={user.avatar_path} alt={user.name} className="w-8 h-8 rounded-full object-cover" />
-                                                ) : (
-                                                    <div className="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center text-white font-bold text-xs">
-                                                        {user.name?.[0] || 'U'}
-                                                    </div>
-                                                )}
-                                                <div className="flex-1">
-                                                    <p className="text-white text-sm">{user.name} {user.lastname}</p>
-                                                    <p className="text-gray-400 text-xs">@{user.username}</p>
-                                                </div>
-                                                {isSelected && (
-                                                    <div className="w-5 h-5 bg-purple-600 rounded-full flex items-center justify-center">
-                                                        <FiX size={12} className="text-white" />
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                        </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {mainWorkspace && (
+                <Link
+                  to={`/projects/${currentProject.id}/workspaces/${mainWorkspace.id}`}
+                  className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <FiLayers size={14} /> Открыть Workspace
+                </Link>
+              )}
+              <button
+                onClick={() => setShowSettingsModal(true)}
+                className="px-3.5 py-2 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+              >
+                <FiSettings size={14} /> Настройки
+              </button>
+            </div>
+          </div>
 
-                        {selectedUsers.length > 0 && (
-                            <div className="mb-4">
-                                <p className="text-gray-400 text-sm mb-2">Выбрано: {selectedUsers.length}</p>
-                                <div className="flex flex-wrap gap-2">
-                                    {selectedUsers.map((user) => (
-                                        <div key={user.user_id} className="flex items-center gap-2 px-3 py-1 bg-purple-900/30 rounded-full">
-                                            <span className="text-white text-sm">{user.name} {user.lastname}</span>
-                                            <button
-                                                onClick={() => setSelectedUsers(selectedUsers.filter(u => u.user_id !== user.user_id))}
-                                                className="text-purple-400 hover:text-purple-300"
-                                            >
-                                                <FiX size={14} />
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
+          {/* Tabs */}
+          <div className="mt-5 pt-3 border-t border-zinc-200 dark:border-zinc-800 overflow-x-auto no-scrollbar">
+            <nav className="flex gap-1.5 min-w-max">
+              {tabs.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    onClick={() => setActiveTab(t.id)}
+                    className={`px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                      activeTab === t.id
+                        ? 'bg-violet-600 text-white'
+                        : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800/80 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    }`}
+                  >
+                    {Icon && <Icon size={13} />}
+                    {t.label}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        </div>
 
-                        <div className="flex gap-2">
-                            <button
-                                onClick={handleAddParticipants}
-                                disabled={selectedUsers.length === 0}
-                                className="flex-1 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            >
-                                Отправить
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setShowAddParticipantModal(false);
-                                    setSelectedUsers([]);
-                                    clearSearch();
-                                }}
-                                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
-                            >
-                                Отмена
-                            </button>
-                        </div>
-                    </div>
+        {/* Tab Body */}
+        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 sm:p-6">
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              {/* Stats Strip */}
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3.5">
+                  <div className="flex items-center gap-2 text-zinc-500 text-xs">
+                    <FiUsers size={14} /> <span className="truncate">Участники</span>
+                  </div>
+                  <p className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 tabular-nums mt-1">
+                    {displayParticipants.length}
+                  </p>
                 </div>
-            )}
+                <div className="bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3.5">
+                  <div className="flex items-center gap-2 text-zinc-500 text-xs">
+                    <FiLayers size={14} /> <span className="truncate">Пространства</span>
+                  </div>
+                  <p className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 tabular-nums mt-1">
+                    {currentProject.workspaces?.length || 0}
+                  </p>
+                </div>
+                <div className="bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3.5">
+                  <div className="flex items-center gap-2 text-zinc-500 text-xs">
+                    <FiCalendar size={14} /> <span className="truncate">Дней</span>
+                  </div>
+                  <p className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 tabular-nums mt-1">
+                    {Math.max(0, Math.floor((new Date() - new Date(currentProject.created_at)) / (1000 * 60 * 60 * 24)))}
+                  </p>
+                </div>
+              </div>
 
-            {/* Update Status Modal */}
-            {showStatusModal && selectedParticipant && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-gray-800 rounded-xl p-6 w-full max-w-md">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-xl font-bold text-white">Изменить статус участника</h3>
-                            <button
-                                onClick={() => {
-                                    setShowStatusModal(false);
-                                    setSelectedParticipant(null);
-                                }}
-                                className="text-gray-400 hover:text-white"
-                            >
-                                <FiX size={20} />
-                            </button>
-                        </div>
-                        
-                        <div className="mb-4">
-                            <p className="text-gray-400 text-sm mb-4">Текущий статус: <span className="text-white">{getParticipantStatusText(selectedParticipant.status)}</span></p>
-                            
-                            <div className="space-y-2">
-                                {['admin', 'editor', 'viewer'].map((status) => (
-                                    <button
-                                        key={status}
-                                        onClick={() => handleUpdateStatus(status)}
-                                        disabled={selectedParticipant.status === status}
-                                        className={`w-full px-4 py-2 rounded-lg transition-colors text-left ${
-                                            selectedParticipant.status === status
-                                                ? 'bg-purple-600 text-white cursor-not-allowed'
-                                                : 'bg-gray-700 hover:bg-gray-600 text-white'
-                                        }`}
-                                    >
-                                        {getParticipantStatusText(status)}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="lg:col-span-2 space-y-5">
+                  <div>
+                    <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-2">Описание</h2>
+                    <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-relaxed whitespace-pre-wrap break-words">
+                      {currentProject.description || 'Описание отсутствует'}
+                    </p>
+                  </div>
 
+                  {currentProject.tags?.length > 0 && (
+                    <div>
+                      <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-2 flex items-center gap-1.5">
+                        <FiTag size={12} /> Теги
+                      </h3>
+                      <div className="flex flex-wrap gap-1.5">
+                        {currentProject.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-2.5 py-0.5 bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 rounded-md text-xs border border-zinc-200 dark:border-zinc-800"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Project Links */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-500">Внешние ссылки</h3>
+                      {canManageParticipants && (
                         <button
-                            onClick={() => {
-                                setShowStatusModal(false);
-                                setSelectedParticipant(null);
-                            }}
-                            className="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg transition-colors"
+                          onClick={() => setShowAddLinkModal(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-md text-xs font-medium"
                         >
-                            Отмена
+                          <FiPlus size={12} /> Добавить
                         </button>
+                      )}
                     </div>
+                    {projectLinksList.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {projectLinksList.map((item, i) => (
+                          <div
+                            key={i}
+                            className="flex items-center gap-2 px-3 py-1.5 bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg group"
+                          >
+                            <a
+                              href={item.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-medium text-violet-600 dark:text-violet-400 hover:underline inline-flex items-center gap-1"
+                            >
+                              {item.name} <FiExternalLink size={11} />
+                            </a>
+                            {canManageParticipants && (
+                              <button
+                                onClick={() => handleRemoveProjectLink(i)}
+                                className="text-zinc-400 hover:text-red-500"
+                              >
+                                <FiX size={13} />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-zinc-500 text-xs">Ссылки на репозитории и материалы не добавлены.</p>
+                    )}
+                  </div>
                 </div>
+
+                {/* Right Column Meta */}
+                <div className="space-y-4">
+                  <div className="p-4 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 space-y-2">
+                    <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">Категория</div>
+                    <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                      {CATEGORY_OPTIONS.find((c) => c.value === currentProject.category)?.label ||
+                        currentProject.category ||
+                        'Не указана'}
+                    </p>
+                  </div>
+
+                  {currentProject.creator && (
+                    <div className="p-4 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                      <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">Руководитель</div>
+                      <Link
+                        to={`/user_profile/${currentProject.creator.user_id}`}
+                        className="flex items-center gap-3 hover:opacity-90"
+                      >
+                        {currentProject.creator.avatar_path ? (
+                          <img
+                            src={normalizeAssetUrl(currentProject.creator.avatar_path)}
+                            alt={currentProject.creator.name}
+                            className="w-10 h-10 rounded-lg object-cover shrink-0"
+                          />
+                        ) : (
+                          <div className="w-10 h-10 rounded-lg bg-violet-600 flex items-center justify-center text-white text-sm font-semibold shrink-0">
+                            {(currentProject.creator.name?.[0] || 'U').toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                            {currentProject.creator.name} {currentProject.creator.lastname}
+                          </p>
+                          <p className="text-xs text-zinc-500 truncate">@{currentProject.creator.username}</p>
+                        </div>
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Channel & Feed Publication */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Канал проекта</h3>
+                    {projectChannel && (
+                      <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/25 px-2 py-0.5 rounded-md">
+                        Активен
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-500">
+                    Публичный канал для новостей проекта. Подписчики увидят его в разделе сообщений.
+                  </p>
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={channelName}
+                      onChange={(e) => setChannelName(e.target.value)}
+                      placeholder="Название канала"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg text-sm outline-none focus:border-violet-500"
+                    />
+                    <input
+                      type="text"
+                      value={channelDescription}
+                      onChange={(e) => setChannelDescription(e.target.value)}
+                      placeholder="Описание канала"
+                      className="w-full px-3 py-2 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-zinc-100 rounded-lg text-sm outline-none focus:border-violet-500"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!projectChannel ? (
+                      <button
+                        onClick={handleCreateChannel}
+                        disabled={!channelName.trim() || channelLoading}
+                        className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold"
+                      >
+                        {channelLoading ? 'Создание...' : 'Создать канал'}
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          onClick={handleUpdateChannel}
+                          disabled={channelLoading}
+                          className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold"
+                        >
+                          {channelLoading ? 'Сохранение...' : 'Сохранить'}
+                        </button>
+                        <Link
+                          to="/chats"
+                          state={{ openChat: { ...projectChannel, type: 'channel' } }}
+                          className="px-3.5 py-2 bg-white dark:bg-[#111114] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-lg text-xs font-medium"
+                        >
+                          Открыть канал
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] p-4 flex flex-col justify-between gap-3">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">Публикация в ленте</h3>
+                      <span
+                        className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                          isPublishedToFeed
+                            ? 'text-emerald-700 dark:text-emerald-400 border-emerald-500/25 bg-emerald-500/10'
+                            : 'text-zinc-500 border-zinc-200 dark:border-zinc-700'
+                        }`}
+                      >
+                        {isPublishedToFeed ? 'Опубликован' : 'Скрыт'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-zinc-500">
+                      Опубликуйте публичную витрину проекта с описанием, файлами и репозиторием GitHub в общей ленте.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to={`/projects/${projectId}/publish-feed`}
+                      className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"
+                    >
+                      {isPublishedToFeed ? 'Обновить публикацию' : 'Опубликовать в ленте'}
+                    </Link>
+                    {isPublishedToFeed && (
+                      <button
+                        onClick={handleUnpublishFromFeed}
+                        className="px-3.5 py-2 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium"
+                      >
+                        Снять
+                      </button>
+                    )}
+                    <Link
+                      to="/feed"
+                      className="px-3.5 py-2 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-lg text-xs font-medium"
+                    >
+                      Открыть ленту
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'participants' && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Участники проекта</h2>
+                <div className="flex flex-wrap gap-2">
+                  {canManageParticipants && (
+                    <button
+                      onClick={() => setShowAddParticipantModal(true)}
+                      className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <FiPlus size={14} /> Пригласить
+                    </button>
+                  )}
+                  {currentParticipant && currentParticipant.status !== 'owner' && (
+                    <button
+                      onClick={handleLeaveProject}
+                      disabled={isLeaving}
+                      className="px-3.5 py-2 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <FiLogOut size={13} /> {isLeaving ? 'Выход...' : 'Покинуть проект'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {displayParticipants.length > 0 ? (
+                <div className="space-y-2.5">
+                  {displayParticipants.map((participant) => {
+                    const up = getUserProfileFromParticipant(participant);
+                    const fullName = `${up.name || ''} ${up.lastname || ''}`.trim() || 'Пользователь';
+                    const initials = (up.name?.[0] || 'U').toUpperCase();
+                    return (
+                      <div
+                        key={participant.id || participant.user_id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg"
+                      >
+                        <Link to={`/user_profile/${up.user_id}`} className="flex items-center gap-3 min-w-0">
+                          {up.avatar_path ? (
+                            <img src={up.avatar_path} alt={fullName} className="w-10 h-10 rounded-lg object-cover shrink-0" />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-violet-600 flex items-center justify-center text-white font-semibold text-sm shrink-0">
+                              {initials}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 truncate">{fullName}</p>
+                            {up.username && <p className="text-xs text-zinc-500 truncate">@{up.username}</p>}
+                          </div>
+                        </Link>
+                        <div className="flex items-center justify-between sm:justify-end gap-3">
+                          <div className="sm:text-right">
+                            <span className="px-2 py-0.5 rounded-md text-xs font-medium bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
+                              {getParticipantStatusText(participant.status)}
+                            </span>
+                            {participant.joined_at && (
+                              <p className="text-[11px] text-zinc-500 mt-1 tabular-nums">
+                                с {new Date(participant.joined_at).toLocaleDateString('ru-RU')}
+                              </p>
+                            )}
+                          </div>
+                          {canManageParticipants && participant.status !== 'owner' && (
+                            <button
+                              onClick={() => {
+                                setSelectedParticipant(participant);
+                                setShowStatusModal(true);
+                              }}
+                              className="p-2 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-700 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
+                              title="Изменить роль"
+                            >
+                              <FiEdit2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-zinc-500 text-center py-8 text-sm">Участники отсутствуют</p>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'workspaces' && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Рабочие пространства</h2>
+                <Link
+                  to={`/projects/${currentProject.id}/workspaces/create`}
+                  className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
+                >
+                  <FiPlus size={14} /> Новое пространство
+                </Link>
+              </div>
+              {currentProject.workspaces?.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {currentProject.workspaces.map((workspace) => (
+                    <Link
+                      key={workspace.id}
+                      to={`/projects/${currentProject.id}/workspaces/${workspace.id}`}
+                      className="block p-4 bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 rounded-lg transition-colors"
+                    >
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{workspace.name}</h3>
+                        {workspace.is_main && (
+                          <span className="px-2 py-0.5 bg-violet-500/10 text-violet-700 dark:text-violet-300 border border-violet-500/20 rounded text-[11px] font-medium shrink-0">
+                            Основное
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-zinc-500 line-clamp-2">{workspace.description || 'Без описания'}</p>
+                      <div className="mt-3 pt-2.5 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-[11px] text-zinc-500">
+                        {workspace.chat ? (
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <FiMessageSquare size={12} /> {workspace.chat.name}
+                          </span>
+                        ) : (
+                          <span>Workspace Studio</span>
+                        )}
+                        <span className="tabular-nums shrink-0">
+                          {new Date(workspace.created_at).toLocaleDateString('ru-RU')}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8">
+                  <p className="text-zinc-500 text-sm mb-3">Рабочие пространства ещё не созданы</p>
+                  <Link
+                    to={`/projects/${currentProject.id}/workspaces/create`}
+                    className="inline-block px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"
+                  >
+                    Создать первое пространство
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'announcements' && (
+            <ProjectAnnouncementsTab
+              projectId={currentProject.id}
+              workspaces={currentProject.workspaces || []}
+              canCreate={isCreator || currentParticipant?.status === 'owner' || currentParticipant?.status === 'admin'}
+              canManageAnnouncements={canManageParticipants}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* Add Participant Modal */}
+      {showAddParticipantModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Пригласить в проект</h3>
+              <button
+                onClick={() => {
+                  setShowAddParticipantModal(false);
+                  setSelectedUsers([]);
+                  clearSearch();
+                }}
+                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+
+            <div className="mb-4">
+              <div className="relative">
+                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
+                <input
+                  type="text"
+                  placeholder="Поиск по имени или @username..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className={`${inputCls} pl-9`}
+                />
+              </div>
+              {isSearching && <p className="text-zinc-500 text-xs mt-2">Поиск...</p>}
+              {searchError && <p className="text-red-500 text-xs mt-2">{searchError}</p>}
+              {availableUsers.length > 0 && (
+                <div className="mt-2 max-h-56 overflow-y-auto rounded-lg border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {availableUsers.map((user) => {
+                    const isSelected = selectedUsers.some((u) => u.user_id === user.user_id);
+                    return (
+                      <div
+                        key={user.user_id}
+                        onClick={() =>
+                          setSelectedUsers((prev) =>
+                            isSelected ? prev.filter((u) => u.user_id !== user.user_id) : [...prev, user]
+                          )
+                        }
+                        className={`p-2.5 cursor-pointer flex items-center gap-2.5 transition-colors ${
+                          isSelected ? 'bg-violet-500/10' : 'hover:bg-zinc-50 dark:hover:bg-zinc-900'
+                        }`}
+                      >
+                        <div className="w-8 h-8 rounded-lg bg-violet-600 text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                          {(user.name?.[0] || 'U').toUpperCase()}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                            {user.name} {user.lastname}
+                          </p>
+                          <p className="text-xs text-zinc-500 truncate">@{user.username}</p>
+                        </div>
+                        {isSelected && <FiCheck className="text-violet-600 shrink-0" size={15} />}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {selectedUsers.length > 0 && (
+              <div className="mb-4 flex flex-wrap gap-1.5">
+                {selectedUsers.map((user) => (
+                  <span
+                    key={user.user_id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-violet-500/10 text-violet-700 dark:text-violet-300 rounded-md text-xs font-medium"
+                  >
+                    {user.name} {user.lastname}
+                    <button onClick={() => setSelectedUsers((p) => p.filter((u) => u.user_id !== user.user_id))}>
+                      <FiX size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
             )}
 
-            {showSettingsModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" style={{ zIndex: 1000 }}>
-                    <div className="bg-gray-800 rounded-xl p-6 w-full max-w-md">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-white text-xl">Настройки страницы проекта</h3>
-                            <button
-                                onClick={() => {
-                                    setShowSettingsModal(false);
-                                    setNewTag('');
-                                }}
-                                className="text-gray-400 hover:text-white"
-                            >
-                                <FiX size={20} />
-                            </button>
-                        </div>
-                        
-                        <form onSubmit={handleSubmit}>
-                            <div className="space-y-4 mb-4">
-                                {/* Название проекта */}
-                                <div>
-                                    <label className="block text-gray-300 text-sm font-medium mb-2">
-                                        Название проекта *
-                                    </label>
-                                    <input
-                                        type="text"
-                                        name="name"
-                                        value={formData.name}
-                                        onChange={handleInputChange}
-                                        required
-                                        className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300"
-                                        placeholder="Введите название проекта"
-                                    />
-                                </div>
-                                
-                                {/* Категория */}
-                                <div>
-                                    <label className="block text-gray-300 text-sm font-medium mb-2">
-                                        Категория проекта *
-                                    </label>
-                                    <select
-                                        name="category"
-                                        value={formData.category}
-                                        onChange={handleInputChange}
-                                        required
-                                        className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white"
-                                    >
-                                        <option value="" disabled>
-                                            Выберите категорию
-                                        </option>
-                                        {categoryOptions.map((opt) => (
-                                            <option key={opt.value} value={opt.value}>
-                                                {opt.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-                                
-                                {/* Описание проекта */}
-                                <div>
-                                    <label className="block text-gray-300 text-sm font-medium mb-2">
-                                        Описание проекта *
-                                    </label>
-                                    <textarea
-                                        name="description"
-                                        value={formData.description}
-                                        onChange={handleInputChange}
-                                        required
-                                        rows={4}
-                                        className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all duration-300 resize-none"
-                                        placeholder="Опишите ваш проект..."
-                                    />
-                                </div>
-                                
-                                {/* Теги */}
-                                <div>
-                                    <label className="block text-gray-300 text-sm font-medium mb-2">
-                                        Теги проекта
-                                    </label>
-                                    <div className="flex gap-2 mb-3">
-                                        <input
-                                            type="text"
-                                            value={newTag}
-                                            onChange={(e) => setNewTag(e.target.value)}
-                                            onKeyPress={handleKeyPress}
-                                            className="flex-1 px-4 py-2 bg-gray-800/50 border border-gray-700 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-purple-500"
-                                            placeholder="Добавить тег..."
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={addTag}
-                                            className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors flex items-center"
-                                        >
-                                            <FiPlus className="mr-2" />
-                                            Добавить
-                                        </button>
-                                    </div>
-                                    
-                                    {/* Список тегов */}
-                                    <div className="flex flex-wrap gap-2">
-                                        {formData.tags.map((tag, index) => (
-                                            <span
-                                                key={index}
-                                                className="px-3 py-1 bg-purple-900/40 text-purple-300 rounded-full text-sm font-medium border border-purple-800/50 flex items-center gap-2"
-                                            >
-                                                {tag}
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeTag(tag)}
-                                                    className="text-purple-200 hover:text-white transition-colors"
-                                                >
-                                                    ×
-                                                </button>
-                                            </span>
-                                        ))}
-                                    </div>
-                                </div>
-                            </div>
-                            
-                            <div className="flex gap-2">
-                                <button
-                                    type="submit"
-                                    className="flex-1 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg"
-                                >
-                                    Сохранить изменения
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setShowSettingsModal(false);
-                                        setNewTag('');
-                                    }}
-                                    className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg"
-                                >
-                                    Отмена
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            <div className="flex gap-2">
+              <button
+                onClick={handleAddParticipants}
+                disabled={selectedUsers.length === 0}
+                className="flex-1 px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+              >
+                Отправить приглашение
+              </button>
+              <button
+                onClick={() => {
+                  setShowAddParticipantModal(false);
+                  setSelectedUsers([]);
+                  clearSearch();
+                }}
+                className="px-4 py-2 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-            {/* Add Project Link Modal (соцсети, каналы) */}
-            {showAddLinkModal && (
-                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-                    <div className="bg-gray-800 rounded-xl p-6 w-full max-w-md">
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-xl font-bold text-white">Добавить ссылку</h3>
-                            <button
-                                onClick={() => {
-                                    setShowAddLinkModal(false);
-                                    setNewLinkUrl('');
-                                }}
-                                className="text-gray-400 hover:text-white"
-                            >
-                                <FiX size={20} />
-                            </button>
-                        </div>
-                        <div className="space-y-4 mb-4">
-                            <div>
-                                <label className="block text-gray-400 text-sm mb-1">URL (Telegram, VK и т.д.)</label>
-                                <input
-                                    type="url"
-                                    value={newLinkUrl}
-                                    onChange={(e) => setNewLinkUrl(e.target.value)}
-                                    placeholder="https://t.me/..."
-                                    className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
-                                />
-                            </div>
-                        </div>
-                        <div className="flex gap-2">
-                            <button
-                                onClick={handleAddProjectLink}
-                                disabled={!newLinkUrl.trim()}
-                                className="flex-1 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-lg"
-                            >
-                                Добавить
-                            </button>
-                            <button
-                                onClick={() => {
-                                    setShowAddLinkModal(false);
-                                    setNewLinkUrl('');
-                                }}
-                                className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg"
-                            >
-                                Отмена
-                            </button>
-                        </div>
-                    </div>
+      {/* Update Status Modal */}
+      {showStatusModal && selectedParticipant && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 w-full max-w-sm shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Роль участника</h3>
+              <button
+                onClick={() => {
+                  setShowStatusModal(false);
+                  setSelectedParticipant(null);
+                }}
+                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+            <div className="space-y-2 mb-4">
+              {['admin', 'editor', 'viewer'].map((st) => (
+                <button
+                  key={st}
+                  onClick={() => handleUpdateStatus(st)}
+                  disabled={selectedParticipant.status === st}
+                  className={`w-full px-3.5 py-2.5 rounded-lg text-left text-sm font-medium transition-colors ${
+                    selectedParticipant.status === st
+                      ? 'bg-violet-600 text-white'
+                      : 'bg-zinc-50 dark:bg-[#18181b] hover:bg-zinc-100 dark:hover:bg-zinc-800 border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200'
+                  }`}
+                >
+                  {getParticipantStatusText(st)}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => {
+                setShowStatusModal(false);
+                setSelectedParticipant(null);
+              }}
+              className="w-full py-2 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium"
+            >
+              Закрыть
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Settings Modal */}
+      {showSettingsModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-zinc-200 dark:border-zinc-800">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Настройки проекта</h3>
+              <button
+                onClick={() => {
+                  setShowSettingsModal(false);
+                  setNewTag('');
+                }}
+                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Название *</label>
+                <input
+                  type="text"
+                  name="name"
+                  value={formData.name}
+                  onChange={handleInputChange}
+                  required
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Категория *</label>
+                <select
+                  name="category"
+                  value={formData.category}
+                  onChange={handleInputChange}
+                  required
+                  className={inputCls}
+                >
+                  <option value="" disabled>
+                    Выберите категорию
+                  </option>
+                  {CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Описание *</label>
+                <textarea
+                  name="description"
+                  value={formData.description}
+                  onChange={handleInputChange}
+                  required
+                  rows={4}
+                  className={`${inputCls} resize-none`}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1">Теги</label>
+                <div className="flex gap-2 mb-2">
+                  <input
+                    type="text"
+                    value={newTag}
+                    onChange={(e) => setNewTag(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addTag();
+                      }
+                    }}
+                    className={inputCls}
+                    placeholder="Добавить тег..."
+                  />
+                  <button
+                    type="button"
+                    onClick={addTag}
+                    className="px-3.5 py-2 bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 rounded-lg text-xs font-medium shrink-0"
+                  >
+                    +
+                  </button>
                 </div>
-            )}
-        </Header>
-    );
+                <div className="flex flex-wrap gap-1.5">
+                  {formData.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-violet-500/10 text-violet-700 dark:text-violet-300 rounded-md text-xs"
+                    >
+                      {tag}
+                      <button type="button" onClick={() => removeTag(tag)}>
+                        <FiX size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold"
+                >
+                  Сохранить изменения
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSettingsModal(false);
+                    setNewTag('');
+                  }}
+                  className="px-4 py-2.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium"
+                >
+                  Отмена
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Project Link Modal */}
+      {showAddLinkModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 w-full max-w-md shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Добавить ссылку</h3>
+              <button
+                onClick={() => {
+                  setShowAddLinkModal(false);
+                  setNewLinkUrl('');
+                }}
+                className="text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+              >
+                <FiX size={18} />
+              </button>
+            </div>
+            <div className="mb-4">
+              <label className="block text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5">
+                URL (GitHub, arXiv, Figma, Telegram...)
+              </label>
+              <input
+                type="url"
+                value={newLinkUrl}
+                onChange={(e) => setNewLinkUrl(e.target.value)}
+                placeholder="https://..."
+                className={inputCls}
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={handleAddProjectLink}
+                disabled={!newLinkUrl.trim()}
+                className="flex-1 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold"
+              >
+                Добавить
+              </button>
+              <button
+                onClick={() => {
+                  setShowAddLinkModal(false);
+                  setNewLinkUrl('');
+                }}
+                className="px-4 py-2 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg text-xs font-medium"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </Header>
+  );
 }

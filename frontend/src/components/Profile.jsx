@@ -7,16 +7,21 @@ import {
   FaInstagram,
   FaUniversity,
   FaBook,
-  FaCode,
-  FaCheck,
-  FaSignOutAlt,
-  FaEdit,
-  FaCamera,
-  FaTrash,
   FaGraduationCap,
-  FaGlobe,
 } from 'react-icons/fa';
-import { FiX } from 'react-icons/fi';
+import {
+  FiX,
+  FiCode,
+  FiLayers,
+  FiCheck,
+  FiLogOut,
+  FiEdit2,
+  FiCamera,
+  FiTrash2,
+  FiGlobe,
+  FiPlus,
+  FiArrowRight,
+} from 'react-icons/fi';
 import { useDispatch, useSelector } from 'react-redux';
 import {
   fetchProfile,
@@ -61,7 +66,6 @@ export default function Profile() {
   const [userProjects, setUserProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
 
-  // Edit profile modal
   const [editOpen, setEditOpen] = useState(false);
   const [editError, setEditError] = useState('');
   const [editForm, setEditForm] = useState({
@@ -210,7 +214,7 @@ export default function Profile() {
 
   const loginWithGitHub = () => {
     if (!GITHUB_CLIENT_ID) {
-      setGitHubError('GitHub OAuth (VITE_GITHUB_CLIENT_ID) не настроен на сервере. Публичные репозитории работают и без него!');
+      setGitHubError('GitHub OAuth (VITE_GITHUB_CLIENT_ID) не настроен на сервере. Публичные репозитории работают и без него.');
       return;
     }
     setGitHubLoading(true);
@@ -233,8 +237,8 @@ export default function Profile() {
     return (
       <Header>
         <div className="py-20 text-center">
-          <div className="w-10 h-10 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm text-gray-500">Загрузка профиля...</p>
+          <div className="w-8 h-8 border-2 border-violet-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-sm text-zinc-500">Загрузка профиля...</p>
         </div>
       </Header>
     );
@@ -243,12 +247,12 @@ export default function Profile() {
   if (!profile) {
     return (
       <Header>
-        <div className="max-w-md mx-auto mt-14 p-8 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-center">
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Профиль не найден</h2>
-          <p className="text-sm text-gray-500 mb-6">{error ? formatApiError(error) : 'Войдите в аккаунт'}</p>
+        <div className="max-w-md mx-auto mt-14 p-8 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-center">
+          <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-2">Профиль не найден</h2>
+          <p className="text-sm text-zinc-500 mb-6">{error ? formatApiError(error) : 'Войдите в аккаунт'}</p>
           <button
             onClick={() => navigate('/login')}
-            className="w-full py-2.5 rounded-xl bg-purple-600 text-white font-semibold"
+            className="w-full py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-medium text-sm"
           >
             Войти
           </button>
@@ -263,16 +267,19 @@ export default function Profile() {
   const socials = parseSocialLinks(profile.links);
   const gitHubConnected = Boolean(profile.github_access_token);
 
+  const inputCls =
+    'w-full px-3 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:border-violet-500';
+
   return (
     <Header>
-      <div className="max-w-6xl mx-auto space-y-6">
+      <div className="max-w-6xl mx-auto space-y-5">
         {/* Profile Header Card */}
-        <div className="rounded-3xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6 sm:p-8 shadow-sm">
+        <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5 sm:p-7">
           <div className="flex flex-col lg:flex-row items-start justify-between gap-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 flex-1 min-w-0">
-              {/* Avatar with upload button */}
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-5 flex-1 min-w-0">
+              {/* Avatar */}
               <div className="relative group shrink-0">
-                <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white text-3xl font-bold flex items-center justify-center overflow-hidden ring-4 ring-purple-500/20 shadow-lg">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-zinc-900 dark:bg-violet-600/20 border border-zinc-200 dark:border-violet-500/30 text-white dark:text-violet-300 text-2xl font-bold flex items-center justify-center overflow-hidden">
                   {rawAvatar && !avatarError ? (
                     <img
                       src={rawAvatar}
@@ -294,30 +301,30 @@ export default function Profile() {
                 <button
                   onClick={() => avatarInputRef.current?.click()}
                   disabled={avatarUploading}
-                  className="absolute bottom-1.5 right-1.5 w-9 h-9 rounded-xl bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-lg transition-transform hover:scale-105"
+                  className="absolute bottom-1.5 right-1.5 w-8 h-8 rounded-lg bg-violet-600 hover:bg-violet-700 text-white flex items-center justify-center shadow-sm transition-colors"
                   title="Загрузить новый аватар"
                 >
-                  <FaCamera size={14} />
+                  <FiCamera size={14} />
                 </button>
                 {rawAvatar && !avatarError && (
                   <button
                     onClick={handleDeleteAvatar}
-                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-black/60 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all"
+                    className="absolute top-1.5 right-1.5 w-7 h-7 rounded-md bg-zinc-900/75 hover:bg-red-600 text-white opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all"
                     title="Удалить аватар"
                   >
-                    <FaTrash size={11} />
+                    <FiTrash2 size={12} />
                   </button>
                 )}
               </div>
 
-              {/* Bio & Info */}
-              <div className="flex-1 min-w-0 space-y-3">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white break-words">
+              {/* Bio & Academic Meta */}
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 break-words">
                     {fullName}
                   </h1>
                   {profile.username && (
-                    <span className="px-3 py-1 rounded-full bg-purple-500/15 text-purple-600 dark:text-purple-300 text-xs font-semibold">
+                    <span className="px-2.5 py-0.5 rounded-md bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-mono">
                       @{profile.username}
                     </span>
                   )}
@@ -325,37 +332,36 @@ export default function Profile() {
 
                 <div className="flex flex-wrap gap-2">
                   {profile.university && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <FaUniversity className="text-purple-500" /> {profile.university}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200/70 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      <FaUniversity className="text-violet-600 dark:text-violet-400" size={12} /> {profile.university}
                     </span>
                   )}
                   {profile.faculty && (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <FaGraduationCap className="text-indigo-500" /> {profile.faculty}
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200/70 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                      <FaGraduationCap className="text-zinc-500 dark:text-zinc-400" size={12} /> {profile.faculty}
                     </span>
                   )}
                   {profile.course ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gray-100 dark:bg-gray-800/80 text-xs font-medium text-gray-700 dark:text-gray-300">
-                      <FaBook className="text-blue-500" /> {profile.course} курс
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200/70 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 tabular-nums">
+                      <FaBook className="text-zinc-500 dark:text-zinc-400" size={11} /> {profile.course} курс
                     </span>
                   ) : null}
                 </div>
 
-                <p className="text-sm text-gray-600 dark:text-gray-300 leading-relaxed max-w-2xl">
-                  {profile.info || 'Расскажите о себе, своих целях и проектах — нажмите «Редактировать».'}
+                <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed max-w-2xl">
+                  {profile.info || 'Расскажите о себе, научных интересах и проектах — нажмите «Редактировать».'}
                 </p>
 
-                {/* Social Links */}
-                <div className="flex items-center gap-3 pt-1">
+                <div className="flex items-center gap-2 pt-1">
                   {socials.github && (
                     <a
                       href={socials.github}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:text-purple-500"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:border-violet-500"
                       title="GitHub"
                     >
-                      <FaGithub size={18} />
+                      <FaGithub size={16} />
                     </a>
                   )}
                   {socials.telegram && (
@@ -363,10 +369,10 @@ export default function Profile() {
                       href={socials.telegram}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-sky-500 hover:scale-105 transition-transform"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sky-600 dark:text-sky-400 hover:border-violet-500"
                       title="Telegram"
                     >
-                      <FaTelegram size={18} />
+                      <FaTelegram size={16} />
                     </a>
                   )}
                   {socials.vk && (
@@ -374,10 +380,10 @@ export default function Profile() {
                       href={socials.vk}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-blue-500 hover:scale-105 transition-transform"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-blue-600 dark:text-blue-400 hover:border-violet-500"
                       title="VK"
                     >
-                      <FaVk size={18} />
+                      <FaVk size={16} />
                     </a>
                   )}
                   {socials.instagram && (
@@ -385,10 +391,10 @@ export default function Profile() {
                       href={socials.instagram}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-pink-500 hover:scale-105 transition-transform"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-pink-600 dark:text-pink-400 hover:border-violet-500"
                       title="Instagram"
                     >
-                      <FaInstagram size={18} />
+                      <FaInstagram size={16} />
                     </a>
                   )}
                   {socials.other.map((u, i) => (
@@ -397,10 +403,10 @@ export default function Profile() {
                       href={u}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-purple-500"
+                      className="p-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-violet-600 dark:text-violet-400 hover:border-violet-500"
                       title={u}
                     >
-                      <FaGlobe size={16} />
+                      <FiGlobe size={16} />
                     </a>
                   ))}
                 </div>
@@ -408,43 +414,43 @@ export default function Profile() {
             </div>
 
             {/* Action Buttons */}
-            <div className="flex flex-col gap-2.5 w-full lg:w-56 shrink-0">
+            <div className="flex flex-col gap-2 w-full lg:w-56 shrink-0">
               <button
                 onClick={openEditModal}
-                className="w-full px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
               >
-                <FaEdit size={14} /> Редактировать
+                <FiEdit2 size={14} /> Редактировать
               </button>
 
               <button
                 onClick={loginWithGitHub}
                 disabled={gitHubLoading || gitHubConnected}
-                className={`w-full px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                className={`w-full px-4 py-2 rounded-lg text-sm font-medium flex items-center justify-center gap-2 transition-colors border ${
                   gitHubConnected
-                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 cursor-default'
-                    : 'bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-800 dark:text-white'
+                    ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-700 dark:text-emerald-400 cursor-default'
+                    : 'bg-zinc-50 dark:bg-[#18181b] border-zinc-200 dark:border-zinc-800 hover:border-violet-500 text-zinc-800 dark:text-zinc-100'
                 }`}
               >
                 {gitHubConnected ? (
                   <>
-                    <FaCheck /> GitHub подключён
+                    <FiCheck size={14} /> GitHub подключён
                   </>
                 ) : (
                   <>
-                    <FaGithub /> {gitHubLoading ? 'Подключение...' : 'Подключить GitHub'}
+                    <FaGithub size={15} /> {gitHubLoading ? 'Подключение...' : 'Подключить GitHub'}
                   </>
                 )}
               </button>
 
               <button
                 onClick={handleLogout}
-                className="w-full px-4 py-2.5 rounded-xl bg-red-500/10 hover:bg-red-600 text-red-500 hover:text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
+                className="w-full px-4 py-2 rounded-lg bg-red-500/10 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white text-sm font-medium flex items-center justify-center gap-2 transition-colors"
               >
-                <FaSignOutAlt size={14} /> Выйти
+                <FiLogOut size={14} /> Выйти
               </button>
 
               {gitHubError && (
-                <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 p-2.5 rounded-xl">
+                <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-lg">
                   {gitHubError}
                 </p>
               )}
@@ -453,81 +459,81 @@ export default function Profile() {
         </div>
 
         {/* Skills & Interests */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-purple-500" /> Интересы
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-3.5 flex items-center gap-2">
+              <FiLayers className="text-violet-600 dark:text-violet-400" size={15} /> Области интересов
             </h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(profile.interests || []).length > 0 ? (
                 profile.interests.map((item, idx) => (
                   <span
                     key={idx}
-                    className="px-3 py-1 rounded-full bg-purple-500/12 text-purple-600 dark:text-purple-300 text-xs font-semibold"
+                    className="px-2.5 py-1 rounded-md bg-violet-500/10 border border-violet-500/20 text-violet-700 dark:text-violet-300 text-xs font-medium"
                   >
                     {item}
                   </span>
                 ))
               ) : (
-                <span className="text-xs text-gray-500">Не указаны</span>
+                <span className="text-xs text-zinc-500">Не указаны</span>
               )}
             </div>
           </div>
 
-          <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-              <FaCode className="text-blue-500" /> Навыки и стек
+          <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-3.5 flex items-center gap-2">
+              <FiCode className="text-violet-600 dark:text-violet-400" size={15} /> Навыки и стек
             </h2>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5">
               {(profile.skills || []).length > 0 ? (
                 profile.skills.map((item, idx) => (
                   <span
                     key={idx}
-                    className="px-3 py-1 rounded-full bg-blue-500/12 text-blue-600 dark:text-blue-300 text-xs font-semibold"
+                    className="px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-mono"
                   >
                     {item}
                   </span>
                 ))
               ) : (
-                <span className="text-xs text-gray-500">Не указаны</span>
+                <span className="text-xs text-zinc-500">Не указаны</span>
               )}
             </div>
           </div>
         </div>
 
         {/* User Projects */}
-        <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-6">
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-base font-bold text-gray-900 dark:text-white">
+        <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
               Мои проекты ({userProjects.length})
             </h2>
             <Link
               to="/projects/create"
-              className="text-xs font-semibold text-purple-600 dark:text-purple-400 hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400 hover:underline"
             >
-              + Создать проект
+              <FiPlus size={13} /> Создать проект
             </Link>
           </div>
           {projectsLoading ? (
-            <p className="text-sm text-gray-400 py-6 text-center">Загрузка проектов...</p>
+            <p className="text-sm text-zinc-400 py-6 text-center">Загрузка проектов...</p>
           ) : userProjects.length === 0 ? (
-            <p className="text-sm text-gray-500 py-6 text-center">У вас пока нет проектов.</p>
+            <p className="text-sm text-zinc-500 py-6 text-center">У вас пока нет проектов.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {userProjects.map((project) => (
                 <Link
                   key={project.id}
                   to={`/projects/${project.id}`}
-                  className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 hover:border-purple-500/60 transition-all group"
+                  className="p-4 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 hover:border-violet-500/60 transition-colors group"
                 >
-                  <h3 className="font-bold text-sm text-gray-900 dark:text-white group-hover:text-purple-500 mb-1 truncate">
+                  <h3 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400 mb-1 truncate">
                     {project.name}
                   </h3>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-3">
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 mb-3">
                     {project.description || 'Описание не заполнено'}
                   </p>
-                  <span className="text-xs font-semibold text-purple-600 dark:text-purple-400">
-                    Открыть →
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-violet-600 dark:text-violet-400">
+                    Открыть <FiArrowRight size={12} />
                   </span>
                 </Link>
               ))}
@@ -539,16 +545,16 @@ export default function Profile() {
       {/* EDIT PROFILE MODAL */}
       {editOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-2xl p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-2xl p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white">Редактировать профиль</h3>
-              <button onClick={() => setEditOpen(false)} className="text-gray-400">
+              <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-100">Редактировать профиль</h3>
+              <button onClick={() => setEditOpen(false)} className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200">
                 <FiX size={20} />
               </button>
             </div>
 
             {editError && (
-              <div className="mb-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-xs">
+              <div className="mb-4 p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-xs">
                 {editError}
               </div>
             )}
@@ -556,57 +562,57 @@ export default function Profile() {
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Имя *</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Имя *</label>
                   <input
                     required
                     value={editForm.name}
                     onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={inputCls}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Фамилия *</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Фамилия *</label>
                   <input
                     required
                     value={editForm.lastname}
                     onChange={(e) => setEditForm((p) => ({ ...p, lastname: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={inputCls}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Никнейм *</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Никнейм *</label>
                   <input
                     required
                     value={editForm.username}
                     onChange={(e) => setEditForm((p) => ({ ...p, username: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={inputCls}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">ВУЗ</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">ВУЗ</label>
                   <input
                     value={editForm.university}
                     onChange={(e) => setEditForm((p) => ({ ...p, university: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={inputCls}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Факультет</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Факультет</label>
                   <input
                     value={editForm.faculty}
                     onChange={(e) => setEditForm((p) => ({ ...p, faculty: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={inputCls}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Курс</label>
+                  <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">Курс</label>
                   <select
                     value={editForm.course}
                     onChange={(e) => setEditForm((p) => ({ ...p, course: Number(e.target.value) }))}
-                    className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                    className={inputCls}
                   >
                     {[1, 2, 3, 4, 5, 6].map((c) => (
                       <option key={c} value={c}>
@@ -618,12 +624,12 @@ export default function Profile() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">О себе</label>
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">О себе</label>
                 <textarea
                   rows={3}
                   value={editForm.info}
                   onChange={(e) => setEditForm((p) => ({ ...p, info: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  className={inputCls}
                 />
               </div>
 
@@ -632,45 +638,49 @@ export default function Profile() {
                   placeholder="GitHub URL"
                   value={editForm.github}
                   onChange={(e) => setEditForm((p) => ({ ...p, github: e.target.value }))}
-                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  className={inputCls}
                 />
                 <input
                   placeholder="Telegram URL (https://t.me/...)"
                   value={editForm.telegram}
                   onChange={(e) => setEditForm((p) => ({ ...p, telegram: e.target.value }))}
-                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  className={inputCls}
                 />
                 <input
                   placeholder="VK URL"
                   value={editForm.vk}
                   onChange={(e) => setEditForm((p) => ({ ...p, vk: e.target.value }))}
-                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  className={inputCls}
                 />
                 <input
                   placeholder="Instagram URL"
                   value={editForm.instagram}
                   onChange={(e) => setEditForm((p) => ({ ...p, instagram: e.target.value }))}
-                  className="px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  className={inputCls}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Интересы (через запятую)</label>
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
+                  Интересы (через запятую)
+                </label>
                 <input
                   value={editForm.interestsText}
                   onChange={(e) => setEditForm((p) => ({ ...p, interestsText: e.target.value }))}
-                  placeholder="AI, Web, Design, Startup"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  placeholder="AI, Web, Design, Bioinformatics"
+                  className={inputCls}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-500 mb-1">Навыки (через запятую)</label>
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1">
+                  Навыки (через запятую)
+                </label>
                 <input
                   value={editForm.skillsText}
                   onChange={(e) => setEditForm((p) => ({ ...p, skillsText: e.target.value }))}
                   placeholder="React, Python, FastAPI, PostgreSQL"
-                  className="w-full px-3 py-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none"
+                  className={inputCls}
                 />
               </div>
 
@@ -678,14 +688,14 @@ export default function Profile() {
                 <button
                   type="button"
                   onClick={() => setEditOpen(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-sm"
+                  className="px-4 py-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] text-zinc-700 dark:text-zinc-200 text-sm font-medium"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
                   disabled={isSaving}
-                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+                  className="px-5 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium"
                 >
                   {isSaving ? 'Сохранение...' : 'Сохранить'}
                 </button>

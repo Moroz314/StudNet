@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { FiArrowLeft, FiCheck, FiPaperclip, FiThumbsDown, FiThumbsUp, FiUserPlus, FiX } from 'react-icons/fi';
 import Header from '../../ui/Header';
@@ -70,7 +70,10 @@ export default function AnnouncementDetail() {
   const loadApplications = async () => {
     setLoadingApps(true);
     try {
-      const { data } = await announcementsAPI.getAnnouncementApplications(announcementId, { limit: 100, status: 'pending' });
+      const { data } = await announcementsAPI.getAnnouncementApplications(announcementId, {
+        limit: 100,
+        status: 'pending',
+      });
       setApplications(data.items || []);
     } catch {
       setApplications([]);
@@ -120,10 +123,7 @@ export default function AnnouncementDetail() {
       const uploaded = [];
       for (const file of files) {
         const { data } = await filesAPI.uploadFile(file, 'application_file');
-        uploaded.push({
-          id: data.file_id,
-          name: data.original_filename || file.name,
-        });
+        uploaded.push({ id: data.file_id, name: data.original_filename || file.name });
       }
       setAttachedFiles((prev) => [...prev, ...uploaded]);
     } catch (err) {
@@ -134,9 +134,7 @@ export default function AnnouncementDetail() {
     }
   };
 
-  const removeAttachedFile = (fileId) => {
-    setAttachedFiles((prev) => prev.filter((file) => file.id !== fileId));
-  };
+  const removeAttachedFile = (fileId) => setAttachedFiles((prev) => prev.filter((f) => f.id !== fileId));
 
   const handleApply = async (e) => {
     e.preventDefault();
@@ -173,7 +171,7 @@ export default function AnnouncementDetail() {
                 ...item,
                 likes_count: data?.likes_count ?? item.likes_count,
                 dislikes_count: data?.dislikes_count ?? item.dislikes_count,
-                user_vote: data?.user_vote ?? null
+                user_vote: data?.user_vote ?? null,
               }
             : item
         )
@@ -215,7 +213,6 @@ export default function AnnouncementDetail() {
     try {
       await announcementsAPI.updateApplicationStatus(app.id, 'rejected');
       setApplications((prev) => prev.filter((item) => item.id !== app.id));
-      alert('Кандидату отправлено уведомление об отклонении заявки');
     } catch (err) {
       alert(err?.response?.data?.detail || 'Не удалось отклонить заявку');
     } finally {
@@ -247,11 +244,13 @@ export default function AnnouncementDetail() {
   };
 
   const backTo = projectId ? `/projects/${projectId}` : '/announcements';
+  const inputCls =
+    'w-full px-3.5 py-2.5 bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-violet-500 resize-none';
 
   if (isLoading) {
     return (
       <Header>
-        <div className="max-w-5xl mx-auto text-center py-10 text-gray-400">Загрузка объявления...</div>
+        <div className="max-w-4xl mx-auto text-center py-12 text-sm text-zinc-500">Загрузка объявления...</div>
       </Header>
     );
   }
@@ -259,11 +258,11 @@ export default function AnnouncementDetail() {
   if (error || !announcement) {
     return (
       <Header>
-        <div className="max-w-5xl mx-auto text-center py-10">
-          <p className="text-red-400">{error || 'Объявление не найдено'}</p>
+        <div className="max-w-4xl mx-auto text-center py-12">
+          <p className="text-red-500 text-sm">{error || 'Объявление не найдено'}</p>
           <button
             onClick={() => navigate(backTo)}
-            className="mt-4 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg"
+            className="mt-4 px-4 py-2 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-sm font-medium"
           >
             Назад
           </button>
@@ -274,16 +273,15 @@ export default function AnnouncementDetail() {
 
   return (
     <Header>
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-4xl mx-auto space-y-5">
         <button
           onClick={() => navigate(backTo)}
-          className="inline-flex items-center gap-2 text-gray-300 hover:text-white"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
         >
-          <FiArrowLeft />
-          Назад
+          <FiArrowLeft size={14} /> Назад
         </button>
 
-        <div className="bg-gray-800/50 border border-gray-700 rounded-2xl p-6">
+        <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6">
           {canManageAnnouncement && (
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <button
@@ -296,32 +294,36 @@ export default function AnnouncementDetail() {
                     alert(err?.response?.data?.detail || 'Не удалось обновить статус');
                   }
                 }}
-                className="px-3 py-1.5 bg-gray-800 border border-gray-600 hover:border-purple-500 text-white rounded-lg text-sm"
+                className="px-3 py-1.5 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-violet-500 text-zinc-800 dark:text-zinc-200 rounded-lg text-xs font-medium"
               >
                 {announcement.status === 'active' ? 'Закрыть набор' : 'Открыть набор снова'}
               </button>
               <button
                 onClick={handleDeleteAnnouncement}
-                className="px-3 py-1.5 bg-red-900/30 border border-red-800 hover:border-red-700 text-red-300 rounded-lg text-sm"
+                className="px-3 py-1.5 bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 rounded-lg text-xs font-medium"
               >
                 Удалить объявление
               </button>
             </div>
           )}
+
           <div className="flex flex-wrap gap-2 mb-3">
-            <span className="text-xs px-2 py-1 rounded-full border border-purple-800 text-purple-300 bg-purple-900/30">
+            <span className="text-xs px-2.5 py-0.5 rounded-md border border-violet-500/25 text-violet-700 dark:text-violet-300 bg-violet-500/10 font-medium">
               {announcement.project_name || `Проект ${String(announcement.project_id).slice(0, 8)}`}
             </span>
-            <span className="text-xs px-2 py-1 rounded-full border border-gray-700 text-gray-300 bg-gray-900/40">
+            <span className="text-xs px-2.5 py-0.5 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 bg-zinc-50 dark:bg-zinc-900">
               {announcement.workspace_name || `Workspace ${String(announcement.workspace_id).slice(0, 8)}`}
             </span>
           </div>
-          <h1 className="text-2xl font-bold text-white">{announcement.title}</h1>
-          <p className="text-gray-300 mt-3 whitespace-pre-wrap">{announcement.content}</p>
+
+          <h1 className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100">{announcement.title}</h1>
+          <p className="text-zinc-700 dark:text-zinc-300 mt-3 whitespace-pre-wrap text-sm leading-relaxed">
+            {announcement.content}
+          </p>
 
           {Array.isArray(announcement.files) && announcement.files.length > 0 && (
-            <div className="mt-4">
-              <h2 className="text-sm font-semibold text-gray-300 mb-2">Прикреплённые материалы</h2>
+            <div className="mt-5">
+              <h2 className="text-xs font-mono uppercase tracking-wider text-zinc-500 mb-2">Прикреплённые материалы</h2>
               <div className="flex flex-wrap gap-2">
                 {announcement.files.map((file) => (
                   <a
@@ -329,7 +331,7 @@ export default function AnnouncementDetail() {
                     href={file.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-700 text-purple-300 hover:text-white text-xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-violet-600 dark:text-violet-400 hover:border-violet-500 text-xs"
                   >
                     <FiPaperclip size={12} />
                     {file.original_filename || 'Файл'}
@@ -341,10 +343,13 @@ export default function AnnouncementDetail() {
 
           {!!announcement.questions?.length && (
             <div className="mt-5">
-              <h2 className="text-lg font-semibold text-white mb-2">Вопросы к кандидату</h2>
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100 mb-2">Вопросы к кандидату</h2>
               <ul className="space-y-2">
                 {announcement.questions.map((q, i) => (
-                  <li key={i} className="text-gray-300 bg-gray-900/40 border border-gray-700 rounded-lg p-3">
+                  <li
+                    key={i}
+                    className="text-sm text-zinc-700 dark:text-zinc-300 bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-3"
+                  >
                     {q}
                   </li>
                 ))}
@@ -353,54 +358,53 @@ export default function AnnouncementDetail() {
           )}
 
           {!announcement.has_user_application && !canUpdateStatuses && (
-            <form onSubmit={handleApply} className="mt-6 border-t border-gray-700 pt-5 space-y-3">
-              <h3 className="text-lg font-semibold text-white flex items-center gap-2">
-                <FiUserPlus className="text-purple-400" />
-                Откликнуться
+            <form onSubmit={handleApply} className="mt-6 border-t border-zinc-200 dark:border-zinc-800 pt-5 space-y-3.5">
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                <FiUserPlus className="text-violet-600 dark:text-violet-400" size={16} />
+                Откликнуться на позицию
               </h3>
               <textarea
                 value={applyForm.content}
                 onChange={(e) => setApplyForm((prev) => ({ ...prev, content: e.target.value }))}
-                rows={5}
-                className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white resize-none"
-                placeholder="Расскажите о себе, опыте и почему хотите в команду"
+                rows={4}
+                className={inputCls}
+                placeholder="Опишите ваш опыт, компетенции и ответы на вопросы выше..."
                 required
               />
               <textarea
                 value={applyForm.linksText}
                 onChange={(e) => setApplyForm((prev) => ({ ...prev, linksText: e.target.value }))}
-                rows={3}
-                className="w-full px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-white resize-none"
-                placeholder={'Ссылки на портфолио / GitHub (каждая ссылка с новой строки)'}
+                rows={2}
+                className={inputCls}
+                placeholder="Ссылки на GitHub, публикации или портфолио (по одной на строку)"
               />
               <div>
-                <label className="block text-sm text-gray-300 mb-2 flex items-center gap-2">
-                  <FiPaperclip className="text-purple-400" />
-                  Прикрепить файлы (портфолио, резюме и т.д., до 15 МБ каждый)
+                <label className="text-xs font-medium text-zinc-600 dark:text-zinc-400 mb-1.5 flex items-center gap-1.5">
+                  <FiPaperclip size={13} />
+                  Прикрепить файлы (резюме, портфолио, до 15 МБ)
                 </label>
                 <input
                   type="file"
                   multiple
                   onChange={handleAttachFiles}
                   disabled={isUploadingFiles || isSubmitting}
-                  className="block w-full text-sm text-gray-300 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-purple-700 file:text-white hover:file:bg-purple-600"
+                  className="block w-full text-xs text-zinc-600 dark:text-zinc-300 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-zinc-200 dark:file:border-zinc-700 file:bg-zinc-100 dark:file:bg-zinc-800 file:text-zinc-800 dark:file:text-zinc-200 hover:file:bg-zinc-200"
                 />
-                {isUploadingFiles && <p className="text-xs text-purple-300 mt-1">Загрузка файлов...</p>}
+                {isUploadingFiles && <p className="text-xs text-violet-600 dark:text-violet-400 mt-1">Загрузка...</p>}
                 {attachedFiles.length > 0 && (
                   <ul className="mt-2 space-y-1">
                     {attachedFiles.map((file) => (
                       <li
                         key={file.id}
-                        className="flex items-center justify-between gap-2 px-3 py-2 bg-gray-900 border border-gray-700 rounded-lg text-sm text-gray-200"
+                        className="flex items-center justify-between gap-2 px-3 py-1.5 bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg text-xs text-zinc-700 dark:text-zinc-200"
                       >
                         <span className="truncate">{file.name}</span>
                         <button
                           type="button"
                           onClick={() => removeAttachedFile(file.id)}
-                          className="text-gray-400 hover:text-red-300 shrink-0"
-                          aria-label="Удалить файл"
+                          className="text-zinc-400 hover:text-red-500 shrink-0"
                         >
-                          <FiX />
+                          <FiX size={14} />
                         </button>
                       </li>
                     ))}
@@ -410,7 +414,7 @@ export default function AnnouncementDetail() {
               <button
                 type="submit"
                 disabled={isSubmitting || isUploadingFiles}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white rounded-lg"
+                className="px-4 py-2 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold"
               >
                 {isSubmitting ? 'Отправка...' : 'Отправить отклик'}
               </button>
@@ -418,123 +422,127 @@ export default function AnnouncementDetail() {
           )}
 
           {!canUpdateStatuses && announcement.has_user_application && (
-            <div className="mt-6 border-t border-gray-700 pt-5 text-green-300 inline-flex items-center gap-2">
-              <FiCheck />
-              Вы уже отправили отклик на это объявление
+            <div className="mt-6 border-t border-zinc-200 dark:border-zinc-800 pt-4 text-emerald-600 dark:text-emerald-400 text-sm font-medium inline-flex items-center gap-2">
+              <FiCheck size={16} />
+              Вы уже отправили отклик на эту позицию
             </div>
           )}
         </div>
 
         {!isGlobalView && (
-          <div className="bg-gray-800/50 border border-gray-700 rounded-2xl p-6">
-            <h2 className="text-xl font-bold text-white mb-4">Отклики и голосование</h2>
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl p-5 sm:p-6">
+            <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-4">Отклики и голосование</h2>
             {loadingApps ? (
-              <p className="text-gray-400">Загрузка откликов...</p>
+              <p className="text-xs text-zinc-500">Загрузка откликов...</p>
             ) : sortedApplications.length === 0 ? (
-              <p className="text-gray-400">Пока нет откликов</p>
+              <p className="text-xs text-zinc-500">Пока нет откликов</p>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {sortedApplications.map((app) => (
-                  <div key={app.id} className="border border-gray-700 rounded-xl p-4 bg-gray-900/40">
-                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                  <div
+                    key={app.id}
+                    className="border border-zinc-200 dark:border-zinc-800 rounded-lg p-4 bg-zinc-50 dark:bg-[#18181b]"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                       <div>
-                        <p className="text-white font-medium">
+                        <p className="text-zinc-900 dark:text-zinc-100 text-sm font-semibold">
                           {app.user?.name} {app.user?.lastname}
                           {app.user?.username ? ` (@${app.user.username})` : ''}
                         </p>
-                        <p className="text-xs text-gray-400">
-                          Статус: <span className="text-gray-300">{getStatusLabel(app.status)}</span>
-                        </p>
+                        <p className="text-xs text-zinc-500">Статус: {getStatusLabel(app.status)}</p>
                       </div>
                       <div className="flex items-center gap-2">
                         <button
                           onClick={() => handleVote(app.id, app.user_vote === 'like' ? 'remove' : 'like')}
-                          className={`px-3 py-1.5 rounded-lg text-sm inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 border tabular-nums ${
                             app.user_vote === 'like'
-                              ? 'bg-green-700/40 text-green-200 border border-green-600 shadow-[0_0_0_1px_rgba(34,197,94,.2)]'
-                              : 'bg-gray-800 text-gray-200 border border-gray-700 hover:border-green-700/70'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40'
+                              : 'bg-white dark:bg-[#111114] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                           }`}
                         >
-                          <FiThumbsUp /> {app.likes_count}
+                          <FiThumbsUp size={12} /> {app.likes_count}
                         </button>
                         <button
                           onClick={() => handleVote(app.id, app.user_vote === 'dislike' ? 'remove' : 'dislike')}
-                          className={`px-3 py-1.5 rounded-lg text-sm inline-flex items-center gap-1 ${
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1 border tabular-nums ${
                             app.user_vote === 'dislike'
-                              ? 'bg-red-700/40 text-red-200 border border-red-600 shadow-[0_0_0_1px_rgba(248,113,113,.2)]'
-                              : 'bg-gray-800 text-gray-200 border border-gray-700 hover:border-red-700/70'
+                              ? 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/40'
+                              : 'bg-white dark:bg-[#111114] text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700'
                           }`}
                         >
-                          <FiThumbsDown /> {app.dislikes_count}
+                          <FiThumbsDown size={12} /> {app.dislikes_count}
                         </button>
                       </div>
                     </div>
-                    <p className="text-gray-300 mt-3 whitespace-pre-wrap">{app.content}</p>
+
+                    <p className="text-zinc-700 dark:text-zinc-300 text-sm mt-3 whitespace-pre-wrap">{app.content}</p>
+
                     {!!app.links?.length && (
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 flex flex-wrap gap-1.5">
                         {app.links.map((link, i) => (
                           <a
                             key={`${app.id}-${i}`}
                             href={link}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-sm px-2 py-1 rounded bg-gray-800 border border-gray-700 text-purple-300 hover:text-purple-200"
+                            className="text-xs px-2 py-1 rounded bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-violet-600 dark:text-violet-400 hover:underline break-all"
                           >
                             {link}
                           </a>
                         ))}
                       </div>
                     )}
+
                     {Array.isArray(app.files) && app.files.length > 0 && (
                       <div className="mt-3">
-                        <p className="text-xs text-gray-400 mb-1">Вложения:</p>
-                        <div className="flex flex-wrap gap-2">
+                        <p className="text-xs text-zinc-500 mb-1">Вложения:</p>
+                        <div className="flex flex-wrap gap-1.5">
                           {app.files.map((file) => (
                             <a
                               key={file.id}
                               href={file.url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-sm px-2 py-1 rounded bg-gray-800 border border-gray-700 text-gray-200 hover:text-white inline-flex items-center gap-1"
+                              className="text-xs px-2.5 py-1 rounded bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 inline-flex items-center gap-1"
                             >
-                              <FiPaperclip size={12} />
+                              <FiPaperclip size={11} />
                               {file.original_filename || 'Файл'}
                             </a>
                           ))}
                         </div>
                       </div>
                     )}
+
                     {canUpdateStatuses && (
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 pt-3 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap gap-2">
                         <button
                           disabled={statusUpdatingId === app.id || sendingInviteId === app.id}
                           onClick={() => handleApprove(app)}
-                          className="px-3 py-1.5 text-xs rounded bg-green-900/30 border border-green-700 text-green-300 hover:text-green-200 disabled:opacity-50 inline-flex items-center gap-1"
+                          className="px-3 py-1.5 text-xs font-medium rounded-md bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50 inline-flex items-center gap-1"
                         >
-                          <FiCheck size={14} />
-                          {sendingInviteId === app.id ? 'Отправка заявки...' : 'Принять'}
+                          <FiCheck size={13} />
+                          {sendingInviteId === app.id ? 'Отправка...' : 'Принять'}
                         </button>
                         <button
                           disabled={statusUpdatingId === app.id}
                           onClick={() => handleReject(app)}
-                          className="px-3 py-1.5 text-xs rounded bg-red-900/30 border border-red-700 text-red-300 hover:text-red-200 disabled:opacity-50 inline-flex items-center gap-1"
+                          className="px-3 py-1.5 text-xs font-medium rounded-md bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 disabled:opacity-50 inline-flex items-center gap-1"
                         >
-                          <FiX size={14} />
-                          Отклонить
+                          <FiX size={13} /> Отклонить
                         </button>
                         {String(app.user_id) === String(currentUserId) && (
                           <button
                             disabled={deletingApplicationId === app.id}
                             onClick={() => handleDeleteApplication(app)}
-                            className="px-3 py-1.5 text-xs rounded bg-gray-800 border border-gray-700 text-gray-300 hover:text-white disabled:opacity-50"
+                            className="px-3 py-1.5 text-xs rounded-md bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 disabled:opacity-50"
                           >
-                            {deletingApplicationId === app.id ? 'Удаление...' : 'Отозвать заявку'}
+                            {deletingApplicationId === app.id ? 'Удаление...' : 'Отозвать'}
                           </button>
                         )}
                         <button
                           disabled={statusUpdatingId === app.id}
                           onClick={() => handleStatusUpdate(app.id, 'withdrawn')}
-                          className="px-3 py-1.5 text-xs rounded bg-gray-800 border border-gray-700 text-gray-300 hover:text-white disabled:opacity-50"
+                          className="px-3 py-1.5 text-xs rounded-md bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 disabled:opacity-50"
                         >
                           Снять
                         </button>

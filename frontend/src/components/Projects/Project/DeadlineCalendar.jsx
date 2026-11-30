@@ -172,29 +172,29 @@ export const DeadlineCalendar = ({ tasks = [], workspaceId, projectId }) => {
   }, [deadlines]);
 
   return (
-    <div className="bg-white dark:bg-gray-900/80 rounded-2xl p-5 border border-gray-200 dark:border-gray-800 shadow-sm">
+    <div className="bg-white dark:bg-[#111114] rounded-xl p-4 sm:p-5 border border-zinc-200 dark:border-zinc-800">
       {/* Header & Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5 border-b border-gray-200 dark:border-gray-800 pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 mb-5 border-b border-zinc-200 dark:border-zinc-800 pb-3">
+        <div className="flex items-center gap-1.5">
           <button
             onClick={() => setActiveTab('deadlines')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
               activeTab === 'deadlines'
-                ? 'bg-purple-600 text-white shadow-sm'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                ? 'bg-violet-600 text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
             }`}
           >
-            <FaTasks size={14} /> Календарь дедлайнов
+            <FaTasks size={13} /> Календарь дедлайнов
           </button>
           <button
             onClick={() => setActiveTab('ideas')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all ${
+            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
               activeTab === 'ideas'
-                ? 'bg-purple-600 text-white shadow-sm'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'
+                ? 'bg-violet-600 text-white'
+                : 'text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'
             }`}
           >
-            <FaLightbulb size={14} /> Бэклог идей ({ideas.length})
+            <FaLightbulb size={13} /> Идеи ({ideas.length})
           </button>
         </div>
         {feedback && <span className="text-xs text-red-500">{feedback}</span>}
@@ -295,7 +295,7 @@ export const DeadlineCalendar = ({ tasks = [], workspaceId, projectId }) => {
           {/* Right Day Inspector & Upcoming */}
           <div className="lg:col-span-5 flex flex-col gap-4">
             {/* Selected Day Panel */}
-            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#121626] border border-gray-200 dark:border-gray-800">
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800">
               <div className="flex items-center justify-between mb-3">
                 <h5 className="text-sm font-bold text-gray-900 dark:text-white">
                   {selectedDayStr
@@ -372,7 +372,7 @@ export const DeadlineCalendar = ({ tasks = [], workspaceId, projectId }) => {
             </div>
 
             {/* Upcoming Deadlines */}
-            <div className="p-4 rounded-2xl bg-gray-50 dark:bg-[#121626] border border-gray-200 dark:border-gray-800 flex-1">
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex-1">
               <h5 className="text-sm font-bold text-gray-900 dark:text-white mb-3 flex items-center gap-2">
                 <FaClock className="text-purple-500" size={13} /> Ближайшие дедлайны
               </h5>

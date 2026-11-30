@@ -14,8 +14,8 @@ const formatLastMessagePreview = (msg) => {
   if (msg.content && msg.content.trim()) {
     return msg.content.length > 100 ? `${msg.content.slice(0, 100)}...` : msg.content;
   }
-  if (msg.message_type === 'voice') return '🎤 Голосовое сообщение';
-  if (Array.isArray(msg.media_urls) && msg.media_urls.length > 0) return '📎 Вложение';
+  if (msg.message_type === 'voice') return 'Голосовое сообщение';
+  if (Array.isArray(msg.media_urls) && msg.media_urls.length > 0) return 'Вложение';
   return '';
 };
 
@@ -78,14 +78,21 @@ export const createChat = createAsyncThunk(
   'chat/createChat',
   async (chatData, { rejectWithValue }) => {
     try {
+      const chatType = chatData?.data?.type || chatData?.type || 'private';
+      const chatName = (chatData?.data?.name || chatData?.name || 'Новый чат').trim();
+      const rawMembers = Array.isArray(chatData?.members)
+        ? chatData.members
+        : Array.isArray(chatData?.user_ids)
+          ? chatData.user_ids
+          : [];
       const requestData = {
         data: {
-          name: (chatData?.data?.name || 'Новый чат').trim(),
-          type: chatData?.data?.type || 'private',
+          name: chatName,
+          type: chatType,
         },
       };
-      if (Array.isArray(chatData?.members) && chatData.members.length > 0) {
-        requestData.members = chatData.members;
+      if (rawMembers.length > 0) {
+        requestData.members = rawMembers.map(Number).filter((id) => !Number.isNaN(id));
       }
       const response = await chatAPI.createChat(requestData);
       return response.data;

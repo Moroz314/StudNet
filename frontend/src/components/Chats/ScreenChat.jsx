@@ -27,6 +27,7 @@ import {
   FiLogOut,
   FiCheckSquare,
   FiShield,
+  FiMessageSquare,
 } from 'react-icons/fi';
 import { TbPin, TbPinFilled } from 'react-icons/tb';
 import { IoCheckmarkOutline, IoCheckmarkDoneOutline } from 'react-icons/io5';
@@ -162,6 +163,7 @@ export default function ScreenChat({ onBack }) {
     toggleReaction,
     togglePinMessage,
     handleTyping,
+    markChatAsRead,
     getCurrentUserId,
   } = useChat();
 
@@ -244,10 +246,13 @@ export default function ScreenChat({ onBack }) {
     [currentUserId]
   );
 
-  // Load messages + reset local UI when switching chat
+  // Load messages + mark chat read + reset local UI when switching chat
   useEffect(() => {
     if (!chatId) return;
     loadMessages(chatId, 50, 0, currentChat?.type, false);
+    if (currentChat?.type !== 'channel') {
+      markChatAsRead(chatId);
+    }
     setReplyTo(null);
     setEditingMsg(null);
     setSelectedIds([]);
@@ -264,7 +269,7 @@ export default function ScreenChat({ onBack }) {
     prevMsgCountRef.current = 0;
 
     setTimeout(() => textareaRef.current?.focus(), 80);
-  }, [chatId, currentChat?.type, loadMessages]);
+  }, [chatId, currentChat?.type, loadMessages, markChatAsRead]);
 
   // Check channel write permission (admin/owner of project)
   useEffect(() => {
@@ -783,14 +788,14 @@ export default function ScreenChat({ onBack }) {
   // Empty placeholder when no chat selected
   if (!currentChat) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-gray-50 dark:bg-[#0b0d14]">
-        <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-purple-600/20 to-indigo-600/20 border border-purple-500/20 flex items-center justify-center mb-5">
-          <FiSend className="w-9 h-9 text-purple-500" />
+      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#f7f7f9] dark:bg-[#09090b]">
+        <div className="w-16 h-16 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center mb-4">
+          <FiSend className="w-7 h-7 text-violet-600 dark:text-violet-400" />
         </div>
-        <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
+        <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1.5">
           Выберите чат для общения
         </h2>
-        <p className="text-sm text-gray-500 dark:text-gray-400 max-w-sm">
+        <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-sm">
           Отправляйте сообщения, голосовые заметки, файлы, реакции и работайте с командой в реальном времени.
         </p>
       </div>
@@ -809,7 +814,7 @@ export default function ScreenChat({ onBack }) {
 
   return (
     <div
-      className="flex h-full min-h-0 relative bg-gray-50 dark:bg-[#0b0d14] text-gray-900 dark:text-white"
+      className="flex h-full min-h-0 relative bg-[#f7f7f9] dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDraggingFiles(true);
@@ -843,12 +848,12 @@ export default function ScreenChat({ onBack }) {
       {/* Основная колонка диалога */}
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* TOP HEADER */}
-        <div className="px-4 py-2.5 bg-white/95 dark:bg-[#111420]/95 backdrop-blur border-b border-gray-200 dark:border-gray-800/80 flex items-center justify-between gap-3 flex-shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="px-3 sm:px-4 py-2.5 bg-white dark:bg-[#111114] border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-2 sm:gap-3 flex-shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onBack}
-              className="lg:hidden p-2 -ml-1 rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
+              className="lg:hidden p-2 -ml-1 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-[#18181b]"
             >
               <FiArrowLeft className="w-5 h-5" />
             </button>
@@ -856,18 +861,18 @@ export default function ScreenChat({ onBack }) {
             <button
               type="button"
               onClick={() => setShowInfoDrawer((v) => !v)}
-              className="flex items-center gap-3 min-w-0 text-left group"
+              className="flex items-center gap-2.5 sm:gap-3 min-w-0 text-left group"
             >
               <div className="relative flex-shrink-0">
                 {chatAvatar ? (
-                  <img src={chatAvatar} alt={chatTitle} className="w-10 h-10 rounded-full object-cover" />
+                  <img src={chatAvatar} alt={chatTitle} className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg object-cover border border-zinc-200 dark:border-zinc-800" />
                 ) : (
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-600 to-indigo-600 text-white font-semibold flex items-center justify-center text-sm">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-zinc-900 dark:bg-violet-600/20 border border-zinc-800 dark:border-violet-500/30 text-white dark:text-violet-300 font-semibold flex items-center justify-center text-xs sm:text-sm">
                     {chatTitle.slice(0, 2).toUpperCase()}
                   </div>
                 )}
                 {peerOnline && (
-                  <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#111420]" />
+                  <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-emerald-500 border-2 border-white dark:border-[#111114]" />
                 )}
               </div>
 
@@ -942,7 +947,7 @@ export default function ScreenChat({ onBack }) {
         {showSearch && (
           <form
             onSubmit={handleSearchMessages}
-            className="px-4 py-2 bg-gray-100/90 dark:bg-[#151929] border-b border-gray-200 dark:border-gray-800 flex items-center gap-2 flex-shrink-0"
+            className="px-4 py-2 bg-zinc-100 dark:bg-[#18181b] border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-2 flex-shrink-0"
           >
             <FiSearch className="w-4 h-4 text-gray-400 flex-shrink-0" />
             <input
@@ -1000,7 +1005,7 @@ export default function ScreenChat({ onBack }) {
 
         {/* PINNED MESSAGE BAR (Telegram style) */}
         {currentPinned && (
-          <div className="px-4 py-2 bg-white/90 dark:bg-[#131726] border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3 flex-shrink-0">
+          <div className="px-4 py-2 bg-white dark:bg-[#111114] border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 flex-shrink-0">
             <button
               type="button"
               onClick={() => {
@@ -1011,14 +1016,14 @@ export default function ScreenChat({ onBack }) {
               }}
               className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
             >
-              <div className="w-1 h-8 rounded-full bg-purple-500 flex-shrink-0" />
+              <div className="w-1 h-8 rounded-full bg-violet-600 flex-shrink-0" />
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold text-purple-500 flex items-center gap-1">
+                <p className="text-[11px] font-semibold text-violet-600 dark:text-violet-400 flex items-center gap-1">
                   <TbPinFilled className="w-3.5 h-3.5" />
                   Закреплённое сообщение {pinnedList.length > 1 ? `(${(pinnedIdx % pinnedList.length) + 1}/${pinnedList.length})` : ''}
                 </p>
-                <p className="text-xs text-gray-600 dark:text-gray-300 truncate">
-                  {currentPinned.content || '📎 Вложение'}
+                <p className="text-xs text-zinc-600 dark:text-zinc-300 truncate">
+                  {currentPinned.content || 'Вложение'}
                 </p>
               </div>
             </button>
@@ -1089,10 +1094,12 @@ export default function ScreenChat({ onBack }) {
               <div className="animate-spin w-8 h-8 rounded-full border-2 border-purple-500 border-t-transparent" />
             </div>
           ) : chatMessages.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center text-gray-400">
-              <div className="text-4xl mb-3">👋</div>
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-300">Сообщений пока нет</p>
-              <p className="text-xs mt-1">Напишите первое сообщение, чтобы начать диалог</p>
+            <div className="flex flex-col items-center justify-center py-20 text-center text-zinc-400">
+              <div className="w-12 h-12 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center mb-3 text-violet-600 dark:text-violet-400">
+                <FiMessageSquare size={22} />
+              </div>
+              <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">Сообщений пока нет</p>
+              <p className="text-xs mt-1 text-zinc-500 dark:text-zinc-400">Напишите первое сообщение, чтобы начать диалог</p>
             </div>
           ) : (
             chatMessages.map((msg, idx) => {
@@ -1312,10 +1319,10 @@ export default function ScreenChat({ onBack }) {
                       <div
                         className={`px-3.5 py-2 shadow-sm text-sm leading-relaxed ${
                           own
-                            ? `bg-gradient-to-br from-purple-600 to-indigo-600 text-white rounded-2xl ${
+                            ? `bg-violet-600 text-white rounded-2xl ${
                                 !sameAuthorNext ? 'rounded-br-sm' : ''
                               }`
-                            : `bg-white dark:bg-[#171b2b] text-gray-900 dark:text-gray-100 border border-gray-200/80 dark:border-gray-800 rounded-2xl ${
+                            : `bg-white dark:bg-[#18181b] text-zinc-900 dark:text-zinc-100 border border-zinc-200/80 dark:border-zinc-800 rounded-2xl ${
                                 !sameAuthorNext ? 'rounded-bl-sm' : ''
                               }`
                         }`}
@@ -1364,7 +1371,7 @@ export default function ScreenChat({ onBack }) {
                               {msg.reply_to.sender?.name || msg.reply_to.sender?.username || 'Сообщение'}
                             </p>
                             <p className="truncate opacity-80">
-                              {msg.reply_to.content || '📎 Вложение'}
+                              {msg.reply_to.content || 'Вложение'}
                             </p>
                           </button>
                         )}
@@ -1537,22 +1544,22 @@ export default function ScreenChat({ onBack }) {
 
         {/* COMPOSER AREA */}
         {currentChat.type === 'channel' && !canWriteChannel ? (
-          <div className="px-4 py-3 bg-white dark:bg-[#111420] border-t border-gray-200 dark:border-gray-800 text-center text-xs text-gray-500 dark:text-gray-400">
+          <div className="px-4 py-3 bg-white dark:bg-[#111114] border-t border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-500 dark:text-zinc-400">
             Только администраторы проекта могут публиковать сообщения в этом канале
           </div>
         ) : (
-          <div className="bg-white dark:bg-[#111420] border-t border-gray-200 dark:border-gray-800/80 px-3 sm:px-4 py-2.5 flex-shrink-0 relative">
+          <div className="bg-white dark:bg-[#111114] border-t border-zinc-200 dark:border-zinc-800 px-2.5 sm:px-4 py-2.5 flex-shrink-0 relative">
             {/* Reply / Edit Banner ABOVE Composer */}
             {(replyTo || editingMsg) && (
-              <div className="mb-2 px-3 py-2 rounded-xl bg-gray-100 dark:bg-gray-800/80 border-l-4 border-purple-500 flex items-center justify-between gap-2">
+              <div className="mb-2 px-3 py-2 rounded-lg bg-zinc-100 dark:bg-[#18181b] border-l-4 border-violet-600 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-xs font-semibold text-purple-600 dark:text-purple-400">
+                  <p className="text-xs font-semibold text-violet-600 dark:text-violet-400">
                     {editingMsg
                       ? 'Редактирование сообщения'
                       : `Ответ на ${replyTo.name || replyTo.username || 'сообщение'}`}
                   </p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
-                    {(editingMsg || replyTo).content || '📎 Вложение'}
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+                    {(editingMsg || replyTo).content || 'Вложение'}
                   </p>
                 </div>
                 <button
@@ -1600,7 +1607,7 @@ export default function ScreenChat({ onBack }) {
 
             {/* Emoji Picker Popover */}
             {showEmojiPicker && (
-              <div className="absolute bottom-full left-4 mb-2 p-3 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl grid grid-cols-8 gap-1.5 z-30">
+              <div className="absolute bottom-full left-2 right-2 sm:right-auto sm:left-4 mb-2 p-2.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 shadow-2xl grid grid-cols-8 gap-1 z-30">
                 {EMOJI_PALETTE.map((em) => (
                   <button
                     key={em}
@@ -1705,8 +1712,8 @@ export default function ScreenChat({ onBack }) {
                   }}
                   placeholder={
                     attachedFiles.length > 0
-                      ? 'Добавить подпись к вложению...'
-                      : 'Написать сообщение... (Shift+Enter — перенос)'
+                      ? 'Подпись к вложению...'
+                      : 'Написать сообщение...'
                   }
                   className="flex-1 resize-none max-h-36 px-3.5 py-2.5 rounded-xl bg-gray-100 dark:bg-gray-800/80 border border-transparent focus:border-purple-500/60 focus:bg-white dark:focus:bg-gray-900 text-sm focus:outline-none transition-all placeholder-gray-500"
                 />
@@ -1738,7 +1745,7 @@ export default function ScreenChat({ onBack }) {
 
       {/* RIGHT DRAWER: CHAT INFO / MEDIA / FILES / MEMBERS */}
       {showInfoDrawer && (
-        <div className="w-full sm:w-80 xl:w-96 flex-shrink-0 border-l border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0f111a] flex flex-col h-full absolute sm:static inset-0 z-30">
+        <div className="w-full sm:w-80 xl:w-96 flex-shrink-0 border-l border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] flex flex-col h-full absolute sm:static inset-0 z-30">
           <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
             <h3 className="font-semibold text-sm">Информация о чате</h3>
             <button
@@ -1896,7 +1903,7 @@ export default function ScreenChat({ onBack }) {
                                 </div>
                               )}
                               {pOnline && (
-                                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#0f111a]" />
+                                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white dark:border-[#111114]" />
                               )}
                             </div>
                             <div className="min-w-0">
@@ -1995,8 +2002,8 @@ export default function ScreenChat({ onBack }) {
                       onClick={() => scrollToMessage(pm.id)}
                       className="p-3 rounded-xl bg-gray-100 dark:bg-gray-800/70 hover:bg-purple-500/10 cursor-pointer text-xs"
                     >
-                      <p className="font-semibold text-purple-500 mb-0.5">{pm.name || pm.username}</p>
-                      <p className="line-clamp-3">{pm.content || '📎 Вложение'}</p>
+                      <p className="font-semibold text-violet-600 dark:text-violet-400 mb-0.5">{pm.name || pm.username}</p>
+                      <p className="line-clamp-3">{pm.content || 'Вложение'}</p>
                     </div>
                   ))}
                 </div>

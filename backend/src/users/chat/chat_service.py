@@ -814,13 +814,13 @@ class ChatService:
             if last_message.content:
                 last_msg_text = last_message.content[:100] + "..." if len(last_message.content) > 100 else last_message.content
             elif last_message.message_type == MessageType.VOICE.value:
-                last_msg_text = "🎤 Голосовое сообщение"
+                last_msg_text = "Голосовое сообщение"
             elif last_message.message_type == MessageType.MEDIA.value:
-                last_msg_text = "📎 Вложение"
+                last_msg_text = "Вложение"
             else:
                 last_msg_text = ""
 
-            if last_message.user_id == user_id and last_message.read_by:
+            if last_message.user_id == user_id and isinstance(last_message.read_by, dict):
                 other_readers = [k for k in last_message.read_by.keys() if k != str(user_id)]
                 last_msg_is_read = len(other_readers) > 0
 
@@ -1255,7 +1255,7 @@ class ChatService:
             replies_count=replies_count,
         )
 
-        if message.read_by:
+        if isinstance(message.read_by, dict) and message.read_by:
             current_user_key = str(current_user_id)
             if current_user_id == message.user_id:
                 message_dto.read_by = {}

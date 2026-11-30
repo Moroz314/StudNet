@@ -1,6 +1,7 @@
-import { useEffect, useCallback, useRef } from 'react';
+import { useEffect, useCallback, useRef, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { websocketService } from '../services/websocket';
+import { chatAPI } from '../services/api';
 import {
   setWsConnected,
   messageReceived,
@@ -83,7 +84,7 @@ export const useGlobalWebSocket = (userId) => {
       const myUid = currentUserIdRef.current;
       dispatch(messageReceived({ message, currentUserId: myUid }));
 
-      // If this chat is actively open in the visible tab and message is from someone else, mark read
+      // If this chat is actively open in the visible tab and message is from someone else, persist read state via REST
       const active = currentChatRef.current;
       if (
         active &&
@@ -93,7 +94,9 @@ export const useGlobalWebSocket = (userId) => {
         typeof document !== 'undefined' &&
         document.visibilityState === 'visible'
       ) {
-        websocketService.markMessageAsRead(message.id, message.chat_id);
+        chatAPI.markMessageAsRead(message.id).catch(() => {
+          websocketService.markMessageAsRead(message.id, message.chat_id);
+        });
       }
 
       // Clear typing indicator for sender who just sent a message
@@ -323,13 +326,16 @@ export const useWebSocket = () => {
   const reactMessage = useCallback((messageId, chatId, emoji) => websocketService.reactMessage(messageId, chatId, emoji), []);
   const getPresence = useCallback((userId) => websocketService.getPresence(userId), []);
 
-  return {
-    isConnected,
-    sendTyping,
-    sendStopTyping,
-    markMessageAsRead,
-    markChatAsRead,
-    reactMessage,
-    getPresence,
-  };
+  return useMemo(
+    () => ({
+      isConnected,
+      sendTyping,
+      sendStopTyping,
+      markMessageAsRead,
+      markChatAsRead,
+      reactMessage,
+      getPresence,
+    }),
+    [isConnected, sendTyping, sendStopTyping, markMessageAsRead, markChatAsRead, reactMessage, getPresence]
+  );
 };

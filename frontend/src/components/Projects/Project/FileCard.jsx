@@ -70,7 +70,7 @@ export const FileCard = ({
   };
 
   return (
-    <div className="bg-white dark:bg-[#141828] border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden hover:border-purple-500/60 hover:shadow-md transition-all group flex flex-col">
+    <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden hover:border-violet-500/50 transition-colors group flex flex-col">
       {/* Image preview banner if image */}
       {previewUrl ? (
         <div

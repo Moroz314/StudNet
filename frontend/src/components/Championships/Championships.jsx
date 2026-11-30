@@ -148,16 +148,18 @@ export default function Championships() {
 
   return (
     <Header>
-      <div className="max-w-7xl mx-auto space-y-6">
-        {/* Hero */}
-        <div className="rounded-3xl p-6 sm:p-8 bg-gradient-to-br from-purple-700 via-indigo-700 to-fuchsia-700 text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur text-xs font-semibold mb-3">
-              <FiAward size={14} /> Студенческие хакатоны и кейс-чемпионаты
+      <div className="max-w-7xl mx-auto space-y-5">
+        {/* Editorial Scientific Competitions Header */}
+        <div className="rounded-xl p-5 sm:p-6 bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="max-w-2xl space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-zinc-500">
+              <FiAward size={13} className="text-violet-600 dark:text-violet-400" /> Академические хакатоны и кейс-чемпионаты
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold mb-2">Соревнуйтесь, решайте реальные кейсы и побеждайте</h1>
-            <p className="text-sm sm:text-base text-purple-100">
-              Отправляйте свои проекты из StudNet на хакатоны, соревнуйтесь с командами других вузов и пополняйте портфолио наградами.
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+              Хакатоны и конкурсы проектов
+            </h1>
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+              Подавайте исследовательские и инженерные проекты из StudNet на межуниверситетские соревнования и грантовые треки.
             </p>
           </div>
           <button
@@ -165,28 +167,28 @@ export default function Championships() {
               setCreateError('');
               setModalOpen(true);
             }}
-            className="shrink-0 flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-white text-purple-700 hover:bg-purple-50 font-bold text-sm shadow-lg transition-all"
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white font-semibold text-xs sm:text-sm transition-colors self-start md:self-auto"
           >
-            <FiPlus size={18} /> Организовать хакатон
+            <FiPlus size={16} /> Организовать хакатон
           </button>
         </div>
 
         {/* Filter Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             {[
               { id: 'all', label: 'Все' },
               { id: 'active', label: 'Активные' },
               { id: 'completed', label: 'Завершённые' },
-              { id: 'my', label: 'Мои хакатоны' },
+              { id: 'my', label: 'Мои' },
             ].map((t) => (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
                   tab === t.id
-                    ? 'bg-purple-600 text-white shadow-sm'
-                    : 'bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 hover:border-purple-500'
+                    ? 'bg-violet-600 text-white'
+                    : 'bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700'
                 }`}
               >
                 {t.label}
@@ -195,78 +197,81 @@ export default function Championships() {
           </div>
 
           <div className="relative sm:w-72">
-            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={15} />
+            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" size={14} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Поиск чемпионатов..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder-zinc-400 outline-none focus:border-violet-500"
             />
           </div>
         </div>
 
         {error && (
-          <div className="p-4 rounded-2xl bg-red-500/10 border border-red-500/30 text-red-500 text-sm">{error}</div>
+          <div className="p-3.5 rounded-lg bg-red-500/10 border border-red-500/25 text-red-500 text-sm">{error}</div>
         )}
 
         {/* List */}
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="h-60 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 animate-pulse"
+                className="h-56 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 animate-pulse"
               />
             ))}
           </div>
         ) : items.length === 0 ? (
-          <div className="p-14 text-center rounded-2xl bg-white dark:bg-gray-900/70 border border-gray-200 dark:border-gray-800">
-            <FiAward className="mx-auto text-5xl text-purple-500/40 mb-3" />
-            <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-1">Чемпионатов пока нет</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mb-5">
-              Запустите первый студенческий хакатон или кейс-чемпионат прямо сейчас!
+          <div className="p-12 text-center rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
+            <FiAward className="mx-auto text-3xl text-zinc-400 mb-3" />
+            <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-1">Чемпионатов пока нет</h3>
+            <p className="text-xs text-zinc-500 mb-4">
+              Опубликуйте первый университетский хакатон или научный конкурс.
             </p>
             <button
               onClick={() => setModalOpen(true)}
-              className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold"
+              className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold"
             >
               Создать хакатон
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {items.map((c) => {
               const st = STATUS_BADGE[c.status] || STATUS_BADGE.active;
               return (
                 <div
                   key={c.id}
                   onClick={() => navigate(`/championships/${c.id}`)}
-                  className="group p-5 rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 hover:border-purple-500/70 hover:shadow-xl transition-all cursor-pointer flex flex-col justify-between"
+                  className="group p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 transition-colors cursor-pointer flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${st.cls}`}>{st.label}</span>
+                      <span className={`text-[11px] font-medium px-2 py-0.5 rounded-md ${st.cls}`}>{st.label}</span>
                       {c.prize_amount > 0 && (
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                          🏆 {Number(c.prize_amount).toLocaleString('ru-RU')} ₽
+                        <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold tabular-nums px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200">
+                          <FiAward size={12} className="text-violet-600 dark:text-violet-400" />
+                          {Number(c.prize_amount).toLocaleString('ru-RU')} ₽
                         </span>
                       )}
                     </div>
 
-                    <h3 className="text-lg font-bold text-gray-900 dark:text-white group-hover:text-purple-500 transition-colors line-clamp-2 mb-2">
+                    <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400 transition-colors line-clamp-2 mb-2">
                       {c.title}
                     </h3>
                     {c.description && (
-                      <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-3 mb-4">{c.description}</p>
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-3 mb-4 leading-relaxed">
+                        {c.description}
+                      </p>
                     )}
                   </div>
 
-                  <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                  <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs text-zinc-500 tabular-nums">
                     <span className="flex items-center gap-1.5">
-                      <FiUsers size={13} className="text-purple-500" />
-                      {c.solutions_count || 0} / {c.max_participants} решений
+                      <FiUsers size={13} />
+                      {c.solutions_count || 0} / {c.max_participants}
                     </span>
-                    <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                    <span className="flex items-center gap-1 font-medium text-zinc-700 dark:text-zinc-300">
                       <FiClock size={12} /> {getTimeLeft(c.deadline)}
                     </span>
                   </div>

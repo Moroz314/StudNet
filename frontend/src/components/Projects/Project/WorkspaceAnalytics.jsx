@@ -117,7 +117,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
     <div className="space-y-6">
       {/* Top KPI Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Всего задач</span>
             <FaTasks className="text-purple-500" />
@@ -126,7 +126,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
           <div className="text-xs text-gray-500 mt-1">Выполнено: {computed.done}</div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Готовность</span>
             <FaCheckCircle className="text-emerald-500" />
@@ -140,7 +140,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Просрочено</span>
             <FaExclamationTriangle className={computed.overdue > 0 ? 'text-red-500' : 'text-gray-400'} />
@@ -157,7 +157,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
           </div>
         </div>
 
-        <div className="p-5 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-5 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Трудозатраты (ч)</span>
             <FaClock className="text-blue-500" />
@@ -173,7 +173,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Completion Donut Gauge */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 flex flex-col items-center justify-center">
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center">
           <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-4 self-start">Прогресс спринта</h4>
           <div className="relative w-36 h-36 flex items-center justify-center">
             <svg className="w-36 h-36 -rotate-90" viewBox="0 0 140 140">
@@ -223,7 +223,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
         </div>
 
         {/* Status Distribution */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-4">Распределение по статусам</h4>
           <div className="space-y-3">
             {STATUS_META.map((st) => {
@@ -250,7 +250,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
         </div>
 
         {/* Priority Distribution */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
             <FaFire className="text-orange-500" /> Приоритеты задач
           </h4>
@@ -288,7 +288,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
       {/* Team Workload + 14-day Trend */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Workload */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <div className="flex items-center justify-between mb-4">
             <h4 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
               <FaUsers className="text-purple-500" /> Нагрузка на участников
@@ -331,7 +331,7 @@ export default function WorkspaceAnalytics({ projectId, workspaceId, tasks = [],
         </div>
 
         {/* History Trend */}
-        <div className="p-6 rounded-2xl bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800">
+        <div className="p-6 rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800">
           <h4 className="text-sm font-bold text-gray-900 dark:text-white mb-4">Динамика выполнения (14 дней)</h4>
           {history.length < 2 ? (
             <div className="h-44 flex items-center justify-center text-sm text-gray-500 text-center px-4">

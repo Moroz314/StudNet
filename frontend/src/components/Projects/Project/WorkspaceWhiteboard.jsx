@@ -24,6 +24,11 @@ import {
   FiX,
   FiFileText,
   FiLayout,
+  FiCpu,
+  FiGitBranch,
+  FiBarChart2,
+  FiShare2,
+  FiZap,
 } from 'react-icons/fi';
 import { FaStickyNote, FaEraser, FaTasks } from 'react-icons/fa';
 import { studioAPI } from '../../../services/api';
@@ -51,12 +56,12 @@ const SHAPE_PALETTES = [
 const PEN_COLORS = ['#a855f7', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#ffffff', '#111827'];
 
 const BOARD_TEMPLATES = [
-  { id: 'blank', name: 'Чистый холст', desc: 'Пустая бесконечная доска', emoji: '⬜' },
-  { id: 'brainstorm', name: 'Брейншторм', desc: 'Идеи, MVP и риски со стикерами', emoji: '💡' },
-  { id: 'architecture', name: 'Архитектура', desc: 'Схема сервисов, БД и связей', emoji: '🏗️' },
-  { id: 'user_flow', name: 'User Flow', desc: 'Сценарий пути пользователя', emoji: '🧭' },
-  { id: 'swot', name: 'SWOT-анализ', desc: '4 квадранта стратегии продукта', emoji: '📊' },
-  { id: 'mindmap', name: 'Mind Map', desc: 'Интеллект-карта идеи проекта', emoji: '🧠' },
+  { id: 'blank', name: 'Чистый холст', desc: 'Пустая бесконечная доска', icon: FiSquare },
+  { id: 'brainstorm', name: 'Брейншторм', desc: 'Идеи, MVP и риски со стикерами', icon: FiZap },
+  { id: 'architecture', name: 'Архитектура', desc: 'Схема сервисов, БД и связей', icon: FiCpu },
+  { id: 'user_flow', name: 'User Flow', desc: 'Сценарий пути пользователя', icon: FiGitBranch },
+  { id: 'swot', name: 'SWOT-анализ', desc: '4 квадранта стратегии продукта', icon: FiBarChart2 },
+  { id: 'mindmap', name: 'Mind Map', desc: 'Интеллект-карта идеи проекта', icon: FiShare2 },
 ];
 
 const STATUS_BADGE = {
@@ -998,7 +1003,7 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
           <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" />
         </marker>
       </defs>
-      <rect width="100%" height="100%" fill="#0f111a"/>
+      <rect width="100%" height="100%" fill="#111114"/>
       ${shapesSvg}
     </svg>`;
 
@@ -1074,10 +1079,10 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
 
   if (loading) {
     return (
-      <div className="h-[68vh] rounded-2xl bg-white dark:bg-[#0d101b] border border-gray-200 dark:border-gray-800 flex items-center justify-center">
+      <div className="h-[68vh] rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center">
         <div className="text-center">
-          <div className="w-10 h-10 border-2 border-purple-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm text-gray-500 dark:text-gray-400">Загрузка интерактивных досок...</p>
+          <div className="w-8 h-8 border-2 border-violet-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+          <p className="text-xs font-mono text-zinc-500">Загрузка интерактивных досок...</p>
         </div>
       </div>
     );
@@ -1085,12 +1090,12 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
 
   return (
     <div
-      className={`flex flex-col rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0d101b] shadow-xl ${
-        isFullscreen ? 'fixed inset-3 z-50 h-auto' : 'h-[78vh] min-h-[600px]'
+      className={`flex flex-col rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] ${
+        isFullscreen ? 'fixed inset-2 sm:inset-3 z-50 h-auto' : 'h-[72vh] sm:h-[78vh] min-h-[480px] sm:min-h-[600px]'
       }`}
     >
       {/* Top Board Switcher & Controls Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-gray-50 dark:bg-[#111524] border-b border-gray-200 dark:border-gray-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-zinc-50 dark:bg-[#18181b] border-b border-zinc-200 dark:border-zinc-800">
         {/* Left: Board Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto max-w-full sm:max-w-[55%] py-0.5">
           {boards.map((b) => {
@@ -1286,36 +1291,40 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
 
       {/* Empty State when no boards exist yet */}
       {!activeBoard ? (
-        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-gray-50/50 dark:bg-[#0b0e18]">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 flex items-center justify-center text-white text-2xl shadow-lg shadow-purple-500/25 mb-4">
-            🎨
+        <div className="flex-1 flex flex-col items-center justify-center p-5 sm:p-6 text-center bg-[#f7f7f9] dark:bg-[#09090b] overflow-y-auto">
+          <div className="w-12 h-12 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-violet-600 dark:text-violet-400 mb-4">
+            <FiLayout size={22} />
           </div>
-          <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-            Встроенная интерактивная доска StudNet
+          <h3 className="text-lg sm:text-xl font-bold text-zinc-900 dark:text-zinc-100 mb-1.5">
+            Интерактивная доска StudNet
           </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mb-6">
-            Проектируйте архитектуру, проводите брейнштормы, стройте User Flow и Mind Map вместе с командой прямо в
-            рабочем пространстве — без сторонних сервисов.
+          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mb-6">
+            Проектируйте архитектуру систем, схемы потоков и концепт-карты вместе с командой прямо в рабочем пространстве.
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl w-full">
-            {BOARD_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.id}
-                disabled={creatingBoard}
-                onClick={() => handleQuickCreateTemplate(tpl.id, tpl.name)}
-                className="p-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-purple-500 text-left transition-all hover:-translate-y-0.5 hover:shadow-lg group"
-              >
-                <div className="text-2xl mb-2">{tpl.emoji}</div>
-                <div className="font-semibold text-sm text-gray-900 dark:text-white group-hover:text-purple-500">
-                  {tpl.name}
-                </div>
-                <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{tpl.desc}</div>
-              </button>
-            ))}
+          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-3 max-w-2xl w-full">
+            {BOARD_TEMPLATES.map((tpl) => {
+              const Icon = tpl.icon;
+              return (
+                <button
+                  key={tpl.id}
+                  disabled={creatingBoard}
+                  onClick={() => handleQuickCreateTemplate(tpl.id, tpl.name)}
+                  className="p-4 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 text-left transition-colors group"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 mb-2.5">
+                    <Icon size={15} />
+                  </div>
+                  <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 group-hover:text-violet-600 dark:group-hover:text-violet-400">
+                    {tpl.name}
+                  </div>
+                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">{tpl.desc}</div>
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : (
-        /* Interactive Infinite Canvas Container */
+        /* Interactive Infinite Canvas Container (touch-none prevents mobile page scroll while drawing/panning) */
         <div
           ref={containerRef}
           onPointerDown={handleCanvasPointerDown}
@@ -1323,12 +1332,12 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
           onPointerUp={handleCanvasPointerUp}
           onWheel={handleWheel}
           style={gridBgStyle}
-          className={`relative flex-1 overflow-hidden select-none bg-[#f8fafc] dark:bg-[#0b0e18] ${cursorClass}`}
+          className={`relative flex-1 overflow-hidden select-none touch-none bg-[#f7f7f9] dark:bg-[#09090b] ${cursorClass}`}
         >
-          {/* Floating Left Tool Palette */}
+          {/* Floating Tool Palette (Horizontal bottom bar on mobile, vertical left rail on sm+) */}
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 flex flex-col gap-1 p-1.5 rounded-2xl bg-white/95 dark:bg-[#131829]/95 backdrop-blur border border-gray-200 dark:border-gray-700/80 shadow-2xl"
+            className="absolute left-2 right-2 bottom-14 sm:bottom-auto sm:right-auto sm:left-3 sm:top-1/2 sm:-translate-y-1/2 z-20 flex flex-row sm:flex-col gap-1 p-1.5 rounded-xl bg-white/95 dark:bg-[#111114]/95 backdrop-blur border border-zinc-200 dark:border-zinc-800 shadow-lg overflow-x-auto no-scrollbar"
           >
             {tools.map((t) => {
               const Icon = t.icon;
@@ -1338,13 +1347,13 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
                   key={t.id}
                   onClick={() => setTool(t.id)}
                   title={t.label}
-                  className={`p-2.5 rounded-xl transition-all ${
+                  className={`p-2 sm:p-2.5 rounded-lg shrink-0 transition-colors ${
                     active
-                      ? 'bg-purple-600 text-white shadow-md shadow-purple-500/30'
-                      : 'text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800'
+                      ? 'bg-violet-600 text-white'
+                      : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
                   }`}
                 >
-                  <Icon size={16} />
+                  <Icon size={15} />
                 </button>
               );
             })}
@@ -1354,7 +1363,7 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
           {(selectedElement || tool === 'sticky' || tool === 'pen' || tool === 'arrow' || tool === 'rect' || tool === 'ellipse' || tool === 'diamond') && (
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-white/95 dark:bg-[#131829]/95 backdrop-blur border border-gray-200 dark:border-gray-700/80 shadow-xl"
+              className="absolute top-2.5 left-1/2 -translate-x-1/2 max-w-[94%] overflow-x-auto no-scrollbar z-20 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-[#111114]/95 backdrop-blur border border-zinc-200 dark:border-zinc-800 shadow-lg"
             >
               {/* Sticky colors */}
               {(tool === 'sticky' || selectedElement?.type === 'sticky') && (
@@ -1914,22 +1923,27 @@ export default function WorkspaceWhiteboard({ projectId, workspaceId, tasks = []
                   Стартовый шаблон
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                  {BOARD_TEMPLATES.map((tpl) => (
-                    <button
-                      type="button"
-                      key={tpl.id}
-                      onClick={() => setNewBoardTemplate(tpl.id)}
-                      className={`p-3 rounded-xl border text-left transition-all ${
-                        newBoardTemplate === tpl.id
-                          ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/25 ring-1 ring-purple-500'
-                          : 'border-gray-200 dark:border-gray-700 hover:border-purple-400'
-                      }`}
-                    >
-                      <div className="text-xl mb-1">{tpl.emoji}</div>
-                      <div className="text-xs font-semibold text-gray-900 dark:text-white">{tpl.name}</div>
-                      <div className="text-[11px] text-gray-500 dark:text-gray-400 line-clamp-2 mt-0.5">{tpl.desc}</div>
-                    </button>
-                  ))}
+                  {BOARD_TEMPLATES.map((tpl) => {
+                    const Icon = tpl.icon;
+                    return (
+                      <button
+                        type="button"
+                        key={tpl.id}
+                        onClick={() => setNewBoardTemplate(tpl.id)}
+                        className={`p-3 rounded-lg border text-left transition-colors ${
+                          newBoardTemplate === tpl.id
+                            ? 'border-violet-600 bg-violet-500/10'
+                            : 'border-zinc-200 dark:border-zinc-800 hover:border-violet-500/50'
+                        }`}
+                      >
+                        <div className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-[#18181b] flex items-center justify-center text-zinc-700 dark:text-zinc-300 mb-1.5">
+                          <Icon size={14} />
+                        </div>
+                        <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{tpl.name}</div>
+                        <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 mt-0.5">{tpl.desc}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">

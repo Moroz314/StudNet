@@ -6,15 +6,17 @@ import { useUserSearch } from '../hooks/useUserSearch';
 import { normalizeAssetUrl, relationshipsAPI, formatApiError } from '../services/api';
 import { createChat, setCurrentChat } from '../store/slices/chatSlice';
 import {
-  FaSearch,
-  FaTimes,
-  FaUserPlus,
-  FaUserMinus,
-  FaCommentDots,
-  FaCheck,
-  FaBan,
-  FaUnlock,
-} from 'react-icons/fa';
+  FiSearch,
+  FiX,
+  FiUserPlus,
+  FiUserMinus,
+  FiMessageSquare,
+  FiCheck,
+  FiSlash,
+  FiUnlock,
+  FiUserCheck,
+  FiUsers,
+} from 'react-icons/fi';
 
 function getDisplayName(user) {
   const name = [user?.name, user?.lastname || user?.surname].filter(Boolean).join(' ').trim();
@@ -44,14 +46,22 @@ function normalizeUser(user) {
 function UserAvatar({ user, isOnline }) {
   const [err, setErr] = useState(false);
   return (
-    <div className="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-purple-600 to-indigo-600 text-white font-bold flex items-center justify-center overflow-hidden shrink-0">
+    <div className="relative w-11 h-11 rounded-lg bg-zinc-900 dark:bg-violet-600/20 border border-zinc-200 dark:border-violet-500/25 text-white dark:text-violet-300 font-semibold text-sm flex items-center justify-center overflow-hidden shrink-0">
       {user.avatar_url && !err ? (
-        <img src={user.avatar_url} alt={getDisplayName(user)} onError={() => setErr(true)} className="w-full h-full object-cover" />
+        <img
+          src={user.avatar_url}
+          alt={getDisplayName(user)}
+          onError={() => setErr(true)}
+          className="w-full h-full object-cover"
+        />
       ) : (
         <span>{getInitials(user)}</span>
       )}
       {isOnline && (
-        <span className="absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#101423]" />
+        <span
+          className="absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-[#18181b]"
+          title="В сети"
+        />
       )}
     </div>
   );
@@ -68,7 +78,7 @@ export default function Friends() {
   const [friends, setFriends] = useState([]);
   const [pending, setPending] = useState({ incoming: [], outgoing: [] });
   const [blocked, setBlocked] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
   const {
@@ -82,8 +92,9 @@ export default function Friends() {
     clearSearch,
   } = useUserSearch(currentUserId);
 
+  const isUserOnline = (userId) => onlineUsers[String(userId)] === 'online';
+
   const loadAll = useCallback(async () => {
-    if (!currentUserId) return;
     setIsLoading(true);
     setError('');
     try {
@@ -111,11 +122,11 @@ export default function Friends() {
         setBlocked(arr.map(normalizeUser));
       }
     } catch (e) {
-      setError(formatApiError(e, 'Не удалось загрузить друзей'));
+      setError(formatApiError(e, 'Не удалось загрузить список контактов'));
     } finally {
       setIsLoading(false);
     }
-  }, [currentUserId]);
+  }, []);
 
   useEffect(() => {
     loadAll();
@@ -126,6 +137,9 @@ export default function Friends() {
   }, [searchQuery, searchUsers]);
 
   const friendIds = useMemo(() => new Set(friends.map((f) => String(f.user_id))), [friends]);
+  const incomingIds = useMemo(() => new Set(pending.incoming.map((u) => String(u.user_id))), [pending.incoming]);
+  const outgoingIds = useMemo(() => new Set(pending.outgoing.map((u) => String(u.user_id))), [pending.outgoing]);
+  const blockedIds = useMemo(() => new Set(blocked.map((u) => String(u.user_id))), [blocked]);
 
   const handleOpenChat = async (userId) => {
     try {
@@ -201,279 +215,342 @@ export default function Friends() {
   };
 
   const tabs = [
-    { id: 'friends', label: `Друзья (${friends.length})` },
-    { id: 'incoming', label: `Входящие (${pending.incoming.length})` },
-    { id: 'outgoing', label: `Исходящие (${pending.outgoing.length})` },
-    { id: 'blocked', label: `Чёрный список (${blocked.length})` },
-    { id: 'search', label: 'Поиск людей' },
+    { id: 'friends', label: 'Друзья', count: friends.length },
+    { id: 'incoming', label: 'Входящие', count: pending.incoming.length },
+    { id: 'outgoing', label: 'Исходящие', count: pending.outgoing.length },
+    { id: 'blocked', label: 'Чёрный список', count: blocked.length },
+    { id: 'search', label: 'Поиск людей', count: null },
   ];
 
   return (
     <Header>
       <div className="max-w-6xl mx-auto space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-extrabold text-gray-900 dark:text-white">Друзья и контакты</h1>
-            <p className="text-sm text-gray-500">Находите единомышленников и общайтесь напрямую</p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
+              Сеть исследователей
+            </p>
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100 mt-0.5">
+              Друзья и контакты
+            </h1>
+            <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
+              Находите коллег по факультету и проектам, управляйте заявками и переписывайтесь напрямую
+            </p>
           </div>
+          <button
+            onClick={() => setTab('search')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors self-start sm:self-auto"
+          >
+            <FiSearch size={15} /> Найти людей
+          </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
           {tabs.map((t) => (
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5 ${
                 tab === t.id
-                  ? 'bg-purple-600 text-white shadow-sm'
-                  : 'bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 text-gray-700 dark:text-gray-300 hover:border-purple-500'
+                  ? 'bg-violet-600 text-white'
+                  : 'bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-violet-500/60'
               }`}
             >
-              {t.label}
+              <span>{t.label}</span>
+              {t.count !== null && (
+                <span
+                  className={`text-[11px] tabular-nums px-1.5 py-0.5 rounded-md ${
+                    tab === t.id
+                      ? 'bg-white/20 text-white'
+                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {t.count}
+                </span>
+              )}
             </button>
           ))}
         </div>
 
         {error && (
-          <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-sm">{error}</div>
+          <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-sm">
+            {error}
+          </div>
         )}
 
-        <div className="rounded-2xl bg-white dark:bg-[#101423] border border-gray-200 dark:border-gray-800 p-5 min-h-[55vh]">
-          {tab === 'friends' && (
-            isLoading ? (
-              <div className="py-12 text-center text-gray-400">Загрузка...</div>
+        <div className="rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 min-h-[55vh]">
+          {tab === 'friends' &&
+            (isLoading ? (
+              <div className="py-12 text-center text-zinc-400 text-sm">Загрузка списка друзей...</div>
             ) : friends.length === 0 ? (
               <div className="text-center py-14">
-                <p className="text-gray-500 mb-4">У вас пока нет друзей. Найдите коллег по проектам!</p>
+                <div className="w-12 h-12 rounded-xl bg-zinc-100 dark:bg-zinc-800/80 text-zinc-400 flex items-center justify-center mx-auto mb-3">
+                  <FiUsers size={22} />
+                </div>
+                <p className="text-sm font-medium text-zinc-800 dark:text-zinc-200 mb-1">Список друзей пока пуст</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-4">
+                  Найдите коллег по университету, кафедре или общим интересам.
+                </p>
                 <button
                   onClick={() => setTab('search')}
-                  className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-sm font-semibold"
+                  className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-sm font-medium transition-colors"
                 >
-                  Найти людей
+                  Перейти к поиску
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {friends.map((f) => (
                   <div
                     key={f.user_id}
-                    className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 hover:border-violet-500/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <Link to={`/user_profile/${f.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
-                      <UserAvatar user={f} isOnline={Boolean(onlineUsers[Number(f.user_id)])} />
+                      <UserAvatar user={f} isOnline={isUserOnline(f.user_id)} />
                       <div className="min-w-0">
-                        <div className="font-bold text-sm text-gray-900 dark:text-white truncate">{getDisplayName(f)}</div>
-                        <div className="text-xs text-gray-500 truncate">{f.username ? `@${f.username}` : ''}</div>
-                        <div className="text-[11px] text-gray-400 truncate">
-                          {[f.university, f.faculty, f.course ? `${f.course} курс` : ''].filter(Boolean).join(' • ')}
+                        <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          {getDisplayName(f)}
                         </div>
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate font-mono">
+                          {f.username ? `@${f.username}` : ''}
+                        </div>
+                        {(f.university || f.faculty || f.course) && (
+                          <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                            {[f.university, f.faculty, f.course ? `${f.course} курс` : ''].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                       </div>
                     </Link>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                       <button
                         onClick={() => handleOpenChat(f.user_id)}
-                        className="px-3 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                        className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
                         title="Написать сообщение"
                       >
-                        <FaCommentDots size={12} /> <span className="hidden sm:inline">Написать</span>
+                        <FiMessageSquare size={13} /> <span>Написать</span>
                       </button>
                       <button
                         onClick={() => removeFriend(f.user_id)}
-                        className="p-2 rounded-xl bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white transition-colors"
+                        className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#111114] text-zinc-500 hover:text-red-500 hover:border-red-500/40 transition-colors"
                         title="Удалить из друзей"
                       >
-                        <FaUserMinus size={13} />
+                        <FiUserMinus size={14} />
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
-            )
-          )}
+            ))}
 
-          {tab === 'incoming' && (
-            pending.incoming.length === 0 ? (
-              <p className="text-center py-12 text-gray-500 text-sm">Входящих заявок нет</p>
+          {tab === 'incoming' &&
+            (pending.incoming.length === 0 ? (
+              <p className="text-center py-12 text-zinc-500 dark:text-zinc-400 text-sm">Входящих заявок нет</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {pending.incoming.map((u) => (
                   <div
                     key={u.user_id}
-                    className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <Link to={`/user_profile/${u.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
-                      <UserAvatar user={u} isOnline={Boolean(onlineUsers[Number(u.user_id)])} />
+                      <UserAvatar user={u} isOnline={isUserOnline(u.user_id)} />
                       <div className="min-w-0">
-                        <div className="font-bold text-sm text-gray-900 dark:text-white truncate">{getDisplayName(u)}</div>
-                        <div className="text-xs text-gray-500 truncate">{u.username ? `@${u.username}` : ''}</div>
+                        <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          {getDisplayName(u)}
+                        </div>
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate font-mono">
+                          {u.username ? `@${u.username}` : ''}
+                        </div>
                       </div>
                     </Link>
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                       <button
                         onClick={() => acceptRequest(u.user_id)}
-                        className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1 transition-colors"
                       >
-                        <FaCheck size={11} /> Принять
+                        <FiCheck size={13} /> Принять
                       </button>
                       <button
                         onClick={() => rejectRequest(u.user_id)}
-                        className="p-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-red-500 hover:text-white"
+                        className="p-2 rounded-lg bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-red-500 hover:text-white transition-colors"
                         title="Отклонить"
                       >
-                        <FaTimes size={12} />
+                        <FiX size={13} />
                       </button>
                     </div>
                   </div>
                 ))}
               </div>
-            )
-          )}
+            ))}
 
-          {tab === 'outgoing' && (
-            pending.outgoing.length === 0 ? (
-              <p className="text-center py-12 text-gray-500 text-sm">Исходящих заявок нет</p>
+          {tab === 'outgoing' &&
+            (pending.outgoing.length === 0 ? (
+              <p className="text-center py-12 text-zinc-500 dark:text-zinc-400 text-sm">Исходящих заявок нет</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {pending.outgoing.map((u) => (
                   <div
                     key={u.user_id}
-                    className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3"
                   >
                     <Link to={`/user_profile/${u.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
-                      <UserAvatar user={u} />
+                      <UserAvatar user={u} isOnline={isUserOnline(u.user_id)} />
                       <div className="min-w-0">
-                        <div className="font-bold text-sm text-gray-900 dark:text-white truncate">{getDisplayName(u)}</div>
-                        <div className="text-xs text-gray-500 truncate">{u.username ? `@${u.username}` : ''}</div>
+                        <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          {getDisplayName(u)}
+                        </div>
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate font-mono">
+                          {u.username ? `@${u.username}` : ''}
+                        </div>
                       </div>
                     </Link>
                     <button
                       onClick={() => cancelRequest(u.user_id)}
-                      className="px-3 py-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-red-500 hover:text-white text-xs font-semibold"
+                      className="px-3 py-1.5 rounded-lg bg-zinc-200/80 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 hover:bg-red-500 hover:text-white text-xs font-medium transition-colors shrink-0"
                     >
                       Отменить
                     </button>
                   </div>
                 ))}
               </div>
-            )
-          )}
+            ))}
 
-          {tab === 'blocked' && (
-            blocked.length === 0 ? (
-              <p className="text-center py-12 text-gray-500 text-sm flex flex-col items-center gap-2">
-                <FaBan className="text-2xl opacity-40" /> Заблокированных пользователей нет
+          {tab === 'blocked' &&
+            (blocked.length === 0 ? (
+              <p className="text-center py-12 text-zinc-500 dark:text-zinc-400 text-sm flex flex-col items-center gap-2">
+                <FiSlash className="text-2xl opacity-40" /> Заблокированных пользователей нет
               </p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {blocked.map((u) => (
                   <div
                     key={u.user_id}
-                    className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                    className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <UserAvatar user={u} />
                       <div className="min-w-0">
-                        <div className="font-bold text-sm text-gray-900 dark:text-white truncate">{getDisplayName(u)}</div>
-                        <div className="text-xs text-gray-500 truncate">{u.username ? `@${u.username}` : ''}</div>
+                        <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          {getDisplayName(u)}
+                        </div>
+                        <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate font-mono">
+                          {u.username ? `@${u.username}` : ''}
+                        </div>
                       </div>
                     </div>
                     <button
                       onClick={() => unblockUser(u.user_id)}
-                      className="px-3 py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white text-xs font-semibold flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 hover:bg-amber-500 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0"
                     >
-                      <FaUnlock size={11} /> Разблокировать
+                      <FiUnlock size={12} /> Разблокировать
                     </button>
                   </div>
                 ))}
               </div>
-            )
-          )}
+            ))}
 
           {tab === 'search' && (
             <div className="space-y-4">
               <div className="relative">
-                <FaSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
+                <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" size={16} />
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Введите имя, фамилию, никнейм или ВУЗ..."
-                  className="w-full pl-11 pr-10 py-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  placeholder="Введите имя, фамилию, никнейм или университет..."
+                  className="w-full pl-10 pr-10 py-2.5 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 outline-none focus:border-violet-500"
                 />
                 {searchQuery && (
                   <button
                     onClick={clearSearch}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
                   >
-                    <FaTimes />
+                    <FiX size={16} />
                   </button>
                 )}
               </div>
 
               {isSearching ? (
-                <div className="py-8 text-center text-gray-400 text-sm">Поиск...</div>
+                <div className="py-8 text-center text-zinc-400 text-sm">Поиск...</div>
               ) : searchError ? (
                 <div className="py-4 text-center text-red-500 text-sm">{searchError}</div>
               ) : searchQuery && results.length === 0 ? (
-                <div className="py-10 text-center text-gray-500 text-sm">Ничего не найдено</div>
+                <div className="py-10 text-center text-zinc-500 dark:text-zinc-400 text-sm">Ничего не найдено</div>
               ) : (
                 <div className="space-y-2.5">
-                  {searchQuery && <div className="text-xs text-gray-500">Найдено: {totalCount}</div>}
+                  {searchQuery && (
+                    <div className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+                      Найдено: {totalCount}
+                    </div>
+                  )}
                   {results.map((raw) => {
                     const u = normalizeUser(raw);
-                    const isFriend = friendIds.has(String(u.user_id));
-                    const hasOutgoing = pending.outgoing.some((r) => String(r.user_id) === String(u.user_id));
-                    const hasIncoming = pending.incoming.some((r) => String(r.user_id) === String(u.user_id));
+                    const uid = String(u.user_id);
+                    const isFriend = friendIds.has(uid);
+                    const hasIncoming = incomingIds.has(uid);
+                    const hasOutgoing = outgoingIds.has(uid);
+                    const isBlocked = blockedIds.has(uid);
                     return (
                       <div
                         key={u.user_id}
-                        className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-800 flex items-center justify-between gap-3"
+                        className="p-3.5 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <Link to={`/user_profile/${u.user_id}`} className="flex items-center gap-3 min-w-0 flex-1">
-                          <UserAvatar user={u} isOnline={Boolean(onlineUsers[Number(u.user_id)])} />
+                          <UserAvatar user={u} isOnline={isUserOnline(u.user_id)} />
                           <div className="min-w-0">
-                            <div className="font-bold text-sm text-gray-900 dark:text-white truncate">
+                            <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
                               {getDisplayName(u)}
                             </div>
-                            <div className="text-xs text-gray-500 truncate">{u.username ? `@${u.username}` : ''}</div>
-                            <div className="text-[11px] text-gray-400 truncate">
-                              {[u.university, u.faculty, u.course ? `${u.course} курс` : ''].filter(Boolean).join(' • ')}
+                            <div className="text-xs text-zinc-500 dark:text-zinc-400 truncate font-mono">
+                              {u.username ? `@${u.username}` : ''}
                             </div>
+                            {(u.university || u.faculty || u.course) && (
+                              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5">
+                                {[u.university, u.faculty, u.course ? `${u.course} курс` : ''].filter(Boolean).join(' · ')}
+                              </div>
+                            )}
                           </div>
                         </Link>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
                           <button
                             onClick={() => handleOpenChat(u.user_id)}
-                            className="p-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-200 hover:bg-purple-600 hover:text-white"
+                            className="p-2 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#111114] text-zinc-600 dark:text-zinc-300 hover:border-violet-500 hover:text-violet-600 dark:hover:text-violet-400 transition-colors"
                             title="Написать"
                           >
-                            <FaCommentDots size={13} />
+                            <FiMessageSquare size={14} />
                           </button>
                           {isFriend ? (
-                            <span className="px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-xs font-semibold">
-                              В друзьях
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 text-xs font-medium">
+                              <FiUserCheck size={13} /> В друзьях
                             </span>
+                          ) : isBlocked ? (
+                            <button
+                              onClick={() => unblockUser(u.user_id)}
+                              className="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-400 text-xs font-medium"
+                            >
+                              Заблокирован
+                            </button>
                           ) : hasIncoming ? (
                             <button
                               onClick={() => acceptRequest(u.user_id)}
-                              className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
                             >
-                              Принять
+                              Принять заявку
                             </button>
                           ) : hasOutgoing ? (
                             <button
                               onClick={() => cancelRequest(u.user_id)}
-                              className="px-3 py-1.5 rounded-xl bg-gray-200 dark:bg-gray-700 text-xs font-semibold"
+                              className="px-3 py-1.5 rounded-lg bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 text-xs font-medium"
                             >
-                              Отменить
+                              Заявка отправлена
                             </button>
                           ) : (
                             <button
                               onClick={() => addFriend(u)}
-                              className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold flex items-center gap-1"
+                              className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium flex items-center gap-1.5 transition-colors"
                             >
-                              <FaUserPlus size={12} /> В друзья
+                              <FiUserPlus size={13} /> Добавить в друзья
                             </button>
                           )}
                         </div>

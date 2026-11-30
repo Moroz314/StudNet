@@ -17,19 +17,47 @@ import {
   FiList,
   FiCheckSquare,
   FiLink,
+  FiFileText,
+  FiBookOpen,
+  FiCompass,
+  FiLayers,
+  FiCalendar,
+  FiCpu,
+  FiShield,
+  FiDatabase,
+  FiBarChart2,
+  FiMenu,
 } from 'react-icons/fi';
 import { BsPinAngle, BsPinAngleFill } from 'react-icons/bs';
 import { studioAPI } from '../../../services/api';
 
-const DOC_ICONS = ['📄', '📘', '🚀', '📐', '💡', '🔥', '⚙️', '🧪', '🎯', '🗓️', '🔐', '📊'];
+const DOC_ICON_OPTIONS = [
+  { key: 'file', icon: FiFileText, label: 'Документ' },
+  { key: 'book', icon: FiBookOpen, label: 'Спецификация' },
+  { key: 'compass', icon: FiCompass, label: 'Руководство' },
+  { key: 'layers', icon: FiLayers, label: 'Архитектура' },
+  { key: 'calendar', icon: FiCalendar, label: 'Протокол' },
+  { key: 'code', icon: FiCode, label: 'API' },
+  { key: 'cpu', icon: FiCpu, label: 'Исследование' },
+  { key: 'database', icon: FiDatabase, label: 'Данные' },
+  { key: 'shield', icon: FiShield, label: 'Безопасность' },
+  { key: 'chart', icon: FiBarChart2, label: 'Метрики' },
+];
+
+const DOC_ICON_MAP = Object.fromEntries(DOC_ICON_OPTIONS.map((o) => [o.key, o.icon]));
+
+function DocIcon({ name, size = 14, className = '' }) {
+  const Icon = DOC_ICON_MAP[name] || FiFileText;
+  return <Icon size={size} className={className} />;
+}
 
 const DOC_TEMPLATES = [
-  { id: null, name: 'Пустой документ', icon: '📄', desc: 'Начать с чистого листа' },
-  { id: 'prd', name: 'Техническое задание (PRD)', icon: '📘', desc: 'Цели, требования и метрики' },
-  { id: 'meeting_notes', name: 'Заметки созвона', icon: '🗓️', desc: 'Повестка, решения и action items' },
-  { id: 'api_spec', name: 'API Спецификация', icon: '⚙️', desc: 'Эндпоинты, авторизация и JSON' },
-  { id: 'architecture', name: 'Architecture RFC', icon: '📐', desc: 'Контекст, компоненты и компромиссы' },
-  { id: 'onboarding', name: 'Онбординг команды', icon: '🚀', desc: 'Чек-лист для нового участника' },
+  { id: null, name: 'Пустой документ', icon: 'file', desc: 'Начать с чистого листа' },
+  { id: 'prd', name: 'Техническое задание (PRD)', icon: 'book', desc: 'Цели, требования и метрики' },
+  { id: 'meeting_notes', name: 'Протокол встречи', icon: 'calendar', desc: 'Повестка, решения и задачи' },
+  { id: 'api_spec', name: 'API Спецификация', icon: 'code', desc: 'Эндпоинты, авторизация и JSON' },
+  { id: 'architecture', name: 'Architecture RFC', icon: 'layers', desc: 'Контекст, компоненты и компромиссы' },
+  { id: 'onboarding', name: 'Онбординг команды', icon: 'compass', desc: 'Инструкция для нового участника' },
 ];
 
 export default function WorkspaceDocs({ projectId, workspaceId }) {
@@ -37,20 +65,21 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
   const [activeDocId, setActiveDocId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [viewMode, setViewMode] = useState('split'); // edit | split | preview
+  const [viewMode, setViewMode] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'preview' : 'split'
+  );
   const [saveState, setSaveState] = useState('saved');
+  const [mobileListOpen, setMobileListOpen] = useState(false);
 
-  // Local editor state
   const [title, setTitle] = useState('');
-  const [icon, setIcon] = useState('📄');
+  const [icon, setIcon] = useState('file');
   const [content, setContent] = useState('');
   const [showIconPicker, setShowIconPicker] = useState(false);
 
-  // Create modal
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newDocTitle, setNewDocTitle] = useState('');
   const [newDocTemplate, setNewDocTemplate] = useState('prd');
-  const [newDocIcon, setNewDocIcon] = useState('📘');
+  const [newDocIcon, setNewDocIcon] = useState('book');
   const [creating, setCreating] = useState(false);
 
   const textareaRef = useRef(null);
@@ -69,10 +98,11 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
   const selectDoc = useCallback((doc) => {
     setActiveDocId(doc.id);
     setTitle(doc.title || '');
-    setIcon(doc.icon || '📄');
+    setIcon(DOC_ICON_MAP[doc.icon] ? doc.icon : 'file');
     setContent(doc.content || '');
     setSaveState('saved');
     setShowIconPicker(false);
+    setMobileListOpen(false);
   }, []);
 
   useEffect(() => {
@@ -97,7 +127,6 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
     };
   }, [projectId, workspaceId, selectDoc]);
 
-  // Real-time WS updates
   useEffect(() => {
     const onStudioEvent = (e) => {
       const { event, data } = e.detail || {};
@@ -110,7 +139,7 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
         });
         if (String(activeDocIdRef.current) === String(updated.id)) {
           setTitle(updated.title || '');
-          setIcon(updated.icon || '📄');
+          setIcon(DOC_ICON_MAP[updated.icon] ? updated.icon : 'file');
           setContent(updated.content || '');
           setSaveState('synced');
         }
@@ -164,7 +193,7 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
     try {
       const { data } = await studioAPI.createDoc(projectId, workspaceId, {
         title: newDocTitle.trim(),
-        icon: newDocIcon || '📄',
+        icon: newDocIcon || 'file',
         template: newDocTemplate,
       });
       setDocs((prev) => [data, ...prev]);
@@ -267,41 +296,45 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
 
   if (loading) {
     return (
-      <div className="h-[68vh] rounded-2xl bg-white dark:bg-[#0d101b] border border-gray-200 dark:border-gray-800 flex items-center justify-center">
-        <div className="w-9 h-9 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+      <div className="h-[68vh] rounded-xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-violet-600 border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl overflow-hidden border border-gray-200 dark:border-gray-800 bg-white dark:bg-[#0d101b] shadow-xl min-h-[72vh]">
-      {/* Left Sidebar */}
-      <div className="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-[#101424] flex flex-col">
-        <div className="p-3 border-b border-gray-200 dark:border-gray-800 space-y-2.5">
+    <div className="grid grid-cols-1 lg:grid-cols-12 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] min-h-[70vh]">
+      {/* Left Sidebar (Collapsible on mobile) */}
+      <div
+        className={`${
+          mobileListOpen ? 'flex' : 'hidden lg:flex'
+        } lg:col-span-3 border-b lg:border-b-0 lg:border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b] flex-col`}
+      >
+        <div className="p-3 border-b border-zinc-200 dark:border-zinc-800 space-y-2.5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-gray-900 dark:text-white">База знаний (Wiki)</h3>
+            <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-500">Документация ({docs.length})</h3>
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-medium transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-medium transition-colors"
             >
               <FiPlus size={13} /> Новый
             </button>
           </div>
           <div className="relative">
-            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={14} />
+            <FiSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" size={13} />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Поиск по документам..."
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-200 outline-none focus:border-purple-500"
+              placeholder="Поиск документов..."
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 outline-none focus:border-violet-500"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2 space-y-1 max-h-60 lg:max-h-[64vh]">
           {filteredDocs.length === 0 ? (
-            <p className="text-xs text-gray-500 text-center py-8 px-3">
+            <p className="text-xs text-zinc-500 text-center py-8 px-3">
               {search ? 'Ничего не найдено' : 'Документов пока нет'}
             </p>
           ) : (
@@ -311,22 +344,26 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                 <div
                   key={doc.id}
                   onClick={() => selectDoc(doc)}
-                  className={`group flex items-center gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-all ${
+                  className={`group flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
                     active
-                      ? 'bg-purple-600 text-white shadow-sm'
-                      : 'hover:bg-gray-200/60 dark:hover:bg-gray-800/70 text-gray-700 dark:text-gray-300'
+                      ? 'bg-violet-600 text-white'
+                      : 'hover:bg-zinc-200/60 dark:hover:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300'
                   }`}
                 >
-                  <span className="text-base shrink-0">{doc.icon || '📄'}</span>
+                  <DocIcon
+                    name={doc.icon}
+                    size={14}
+                    className={active ? 'text-white shrink-0' : 'text-zinc-400 shrink-0'}
+                  />
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold truncate">{doc.title}</div>
-                    <div className={`text-[10px] truncate ${active ? 'text-purple-100' : 'text-gray-400'}`}>
+                    <div className="text-xs font-medium truncate">{doc.title}</div>
+                    <div className={`text-[10px] font-mono tabular-nums truncate ${active ? 'text-violet-200' : 'text-zinc-400'}`}>
                       {doc.updated_at ? new Date(doc.updated_at).toLocaleDateString('ru-RU') : ''}
-                      {doc.editor_name ? ` • ${doc.editor_name}` : ''}
+                      {doc.editor_name ? ` · ${doc.editor_name}` : ''}
                     </div>
                   </div>
                   {doc.is_pinned && (
-                    <BsPinAngleFill size={12} className={active ? 'text-yellow-300' : 'text-purple-500'} />
+                    <BsPinAngleFill size={11} className={active ? 'text-white/80' : 'text-violet-500'} />
                   )}
                 </div>
               );
@@ -336,15 +373,33 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
       </div>
 
       {/* Main Editor / Preview Pane */}
-      <div className="lg:col-span-9 flex flex-col">
+      <div className="lg:col-span-9 flex flex-col min-w-0">
+        {/* Mobile Document Switcher Bar */}
+        <div className="lg:hidden flex items-center justify-between gap-2 px-3 py-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#18181b]">
+          <button
+            onClick={() => setMobileListOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+          >
+            <FiMenu size={13} /> Документы ({docs.length})
+          </button>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-violet-600 text-white text-xs font-medium"
+          >
+            <FiPlus size={13} /> Новый
+          </button>
+        </div>
+
         {!activeDoc ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-            <div className="text-4xl mb-3">📚</div>
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
-              Создайте Wiki-документацию проекта
+          <div className="flex-1 flex flex-col items-center justify-center p-6 sm:p-8 text-center">
+            <div className="w-11 h-11 rounded-xl bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-violet-600 dark:text-violet-400 mb-3">
+              <FiBookOpen size={20} />
+            </div>
+            <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-100 mb-1.5">
+              База знаний проекта (Wiki)
             </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400 max-w-md mb-6">
-              Храните ТЗ, спецификации API, заметки созвонов и инструкции по запуску в единой базе знаний с Markdown.
+            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 max-w-md mb-6">
+              Храните технические задания, спецификации API, протоколы встреч и методические инструкции в Markdown.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 max-w-2xl w-full">
               {DOC_TEMPLATES.map((tpl) => (
@@ -352,11 +407,13 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                   key={tpl.name}
                   disabled={creating}
                   onClick={() => handleQuickCreate(tpl)}
-                  className="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:border-purple-500 text-left transition-all hover:-translate-y-0.5"
+                  className="p-4 rounded-xl bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500/60 text-left transition-colors group"
                 >
-                  <div className="text-2xl mb-1.5">{tpl.icon}</div>
-                  <div className="text-xs font-semibold text-gray-900 dark:text-white">{tpl.name}</div>
-                  <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5">{tpl.desc}</div>
+                  <div className="w-8 h-8 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 group-hover:text-violet-600 dark:group-hover:text-violet-400 mb-2">
+                    <DocIcon name={tpl.icon} size={15} />
+                  </div>
+                  <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{tpl.name}</div>
+                  <div className="text-[11px] text-zinc-500 mt-0.5">{tpl.desc}</div>
                 </button>
               ))}
             </div>
@@ -364,31 +421,39 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
         ) : (
           <>
             {/* Top Doc Header & Toolbar */}
-            <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 flex-1 min-w-[220px]">
+            <div className="px-3.5 sm:px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 flex-1 min-w-[200px]">
                 <div className="relative">
                   <button
                     onClick={() => setShowIconPicker((v) => !v)}
-                    className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 flex items-center justify-center text-lg"
+                    className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 hover:border-violet-500 flex items-center justify-center text-zinc-700 dark:text-zinc-300"
                     title="Выбрать иконку"
                   >
-                    {icon}
+                    <DocIcon name={icon} size={15} />
                   </button>
                   {showIconPicker && (
-                    <div className="absolute left-0 top-full mt-1.5 p-2 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl grid grid-cols-6 gap-1 z-30 w-52">
-                      {DOC_ICONS.map((em) => (
-                        <button
-                          key={em}
-                          onClick={() => {
-                            setIcon(em);
-                            setShowIconPicker(false);
-                            persistDoc(activeDoc.id, { icon: em });
-                          }}
-                          className="p-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 text-lg"
-                        >
-                          {em}
-                        </button>
-                      ))}
+                    <div className="absolute left-0 top-full mt-1.5 p-2 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 shadow-xl grid grid-cols-5 gap-1 z-30 w-48">
+                      {DOC_ICON_OPTIONS.map((opt) => {
+                        const Icon = opt.icon;
+                        return (
+                          <button
+                            key={opt.key}
+                            title={opt.label}
+                            onClick={() => {
+                              setIcon(opt.key);
+                              setShowIconPicker(false);
+                              persistDoc(activeDoc.id, { icon: opt.key });
+                            }}
+                            className={`p-2 rounded-md flex items-center justify-center transition-colors ${
+                              icon === opt.key
+                                ? 'bg-violet-600 text-white'
+                                : 'text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            <Icon size={14} />
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -400,25 +465,25 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                     scheduleSave({ title: nextTitle, icon, content });
                   }}
                   placeholder="Заголовок документа"
-                  className="flex-1 text-lg font-bold bg-transparent text-gray-900 dark:text-white outline-none"
+                  className="flex-1 min-w-0 text-base sm:text-lg font-bold bg-transparent text-zinc-900 dark:text-zinc-100 outline-none"
                 />
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
+                <span className="text-[11px] font-mono tabular-nums px-2 py-1 rounded-md bg-zinc-100 dark:bg-[#18181b] text-zinc-500">
                   {saveState === 'saving'
                     ? 'Сохранение...'
                     : saveState === 'error'
                     ? 'Ошибка'
                     : saveState === 'synced'
-                    ? 'Обновлено командой'
-                    : `${wordCount} слов • Сохранено`}
+                    ? 'Обновлено'
+                    : `${wordCount} слов`}
                 </span>
 
-                <div className="flex items-center bg-gray-100 dark:bg-gray-800 rounded-xl p-0.5">
+                <div className="flex items-center bg-zinc-100 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 rounded-lg p-0.5">
                   {[
                     { id: 'edit', icon: FiEdit3, label: 'Редактор' },
-                    { id: 'split', icon: FiColumns, label: 'Раздельно' },
+                    { id: 'split', icon: FiColumns, label: 'Раздельно', desktopOnly: true },
                     { id: 'preview', icon: FiEye, label: 'Просмотр' },
                   ].map((m) => {
                     const Icon = m.icon;
@@ -427,13 +492,13 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                         key={m.id}
                         onClick={() => setViewMode(m.id)}
                         title={m.label}
-                        className={`p-1.5 rounded-lg transition-colors ${
+                        className={`p-1.5 rounded-md transition-colors ${m.desktopOnly ? 'hidden md:inline-flex' : 'inline-flex'} ${
                           viewMode === m.id
-                            ? 'bg-white dark:bg-purple-600 text-purple-600 dark:text-white shadow-sm'
-                            : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white'
+                            ? 'bg-violet-600 text-white'
+                            : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100'
                         }`}
                       >
-                        <Icon size={14} />
+                        <Icon size={13} />
                       </button>
                     );
                   })}
@@ -441,96 +506,96 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
 
                 <button
                   onClick={() => handleTogglePin(activeDoc)}
-                  className={`p-2 rounded-xl border transition-colors ${
+                  className={`p-1.5 rounded-lg border transition-colors ${
                     activeDoc.is_pinned
-                      ? 'bg-purple-500/15 border-purple-500/40 text-purple-500'
-                      : 'border-gray-200 dark:border-gray-700 text-gray-500 hover:text-purple-500'
+                      ? 'bg-violet-500/10 border-violet-500/40 text-violet-600 dark:text-violet-400'
+                      : 'border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100'
                   }`}
-                  title={activeDoc.is_pinned ? 'Открепить' : 'Закрепить вверху'}
+                  title={activeDoc.is_pinned ? 'Открепить' : 'Закрепить'}
                 >
-                  {activeDoc.is_pinned ? <BsPinAngleFill size={14} /> : <BsPinAngle size={14} />}
+                  {activeDoc.is_pinned ? <BsPinAngleFill size={13} /> : <BsPinAngle size={13} />}
                 </button>
 
                 <button
                   onClick={handleExportMd}
-                  className="p-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 hover:text-purple-500"
+                  className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"
                   title="Экспорт в .md"
                 >
-                  <FiDownload size={14} />
+                  <FiDownload size={13} />
                 </button>
 
                 <button
                   onClick={() => handleDeleteDoc(activeDoc.id)}
-                  className="p-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-500 hover:text-red-500"
+                  className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:text-red-500"
                   title="Удалить документ"
                 >
-                  <FiTrash2 size={14} />
+                  <FiTrash2 size={13} />
                 </button>
               </div>
             </div>
 
             {/* Markdown Formatting Bar */}
             {viewMode !== 'preview' && (
-              <div className="px-4 py-1.5 bg-gray-50 dark:bg-[#111524] border-b border-gray-200 dark:border-gray-800 flex items-center gap-1 overflow-x-auto">
+              <div className="px-3.5 py-1.5 bg-zinc-50 dark:bg-[#18181b] border-b border-zinc-200 dark:border-zinc-800 flex items-center gap-1 overflow-x-auto no-scrollbar">
                 <button
                   onClick={() => insertMarkdown('# ', '', 'Заголовок')}
-                  className="px-2 py-1 rounded-lg text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="px-2 py-1 rounded text-xs font-mono font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                 >
                   H1
                 </button>
                 <button
                   onClick={() => insertMarkdown('## ', '', 'Подзаголовок')}
-                  className="px-2 py-1 rounded-lg text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="px-2 py-1 rounded text-xs font-mono font-semibold text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                 >
                   H2
                 </button>
-                <div className="w-px h-4 bg-gray-300 dark:bg-gray-700 mx-1" />
+                <div className="w-px h-4 bg-zinc-300 dark:bg-zinc-700 mx-1" />
                 <button
                   onClick={() => insertMarkdown('**', '**', 'жирный текст')}
-                  className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Жирный"
                 >
                   <FiBold size={13} />
                 </button>
                 <button
                   onClick={() => insertMarkdown('*', '*', 'курсив')}
-                  className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Курсив"
                 >
                   <FiItalic size={13} />
                 </button>
                 <button
                   onClick={() => insertMarkdown('`', '`', 'code')}
-                  className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Инлайн код"
                 >
                   <FiCode size={13} />
                 </button>
                 <button
-                  onClick={() => insertMarkdown('\n```\n', '\n```\n', 'const hello = "world";')}
-                  className="px-2 py-1 rounded-lg text-xs font-mono text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  onClick={() => insertMarkdown('\n```\n', '\n```\n', 'const x = 1;')}
+                  className="px-2 py-1 rounded text-xs font-mono text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Блок кода"
                 >
                   {'</>'}
                 </button>
-                <div className="w-px h-4 bg-gray-300 dark:bg-gray-700 mx-1" />
+                <div className="w-px h-4 bg-zinc-300 dark:bg-zinc-700 mx-1" />
                 <button
                   onClick={() => insertMarkdown('\n- ', '', 'Пункт списка')}
-                  className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Список"
                 >
                   <FiList size={13} />
                 </button>
                 <button
-                  onClick={() => insertMarkdown('\n- [ ] ', '', 'Задача чек-листа')}
-                  className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  onClick={() => insertMarkdown('\n- [ ] ', '', 'Пункт чек-листа')}
+                  className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Чек-лист"
                 >
                   <FiCheckSquare size={13} />
                 </button>
                 <button
-                  onClick={() => insertMarkdown('[', '](https://)', 'текст ссылки')}
-                  className="p-1.5 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  onClick={() => insertMarkdown('[', '](https://)', 'ссылка')}
+                  className="p-1.5 rounded text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800"
                   title="Ссылка"
                 >
                   <FiLink size={13} />
@@ -539,7 +604,7 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                   onClick={() =>
                     insertMarkdown('\n| Колонка 1 | Колонка 2 |\n|---|---|\n| Значение | Значение |\n', '')
                   }
-                  className="px-2 py-1 rounded-lg text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-800"
+                  className="px-2 py-1 rounded text-xs text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-800 whitespace-nowrap"
                 >
                   Таблица
                 </button>
@@ -549,8 +614,10 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
             {/* Editor & Preview Grid */}
             <div
               className={`flex-1 grid ${
-                viewMode === 'split' ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-gray-200 dark:divide-gray-800' : 'grid-cols-1'
-              } min-h-[55vh]`}
+                viewMode === 'split'
+                  ? 'grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-zinc-200 dark:divide-zinc-800'
+                  : 'grid-cols-1'
+              } min-h-[52vh]`}
             >
               {viewMode !== 'preview' && (
                 <textarea
@@ -562,16 +629,16 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                     scheduleSave({ title, icon, content: next });
                   }}
                   placeholder="Пишите документацию в Markdown..."
-                  className="w-full h-full min-h-[52vh] p-5 bg-transparent text-gray-900 dark:text-gray-100 font-mono text-sm leading-relaxed outline-none resize-none"
+                  className="w-full h-full min-h-[48vh] p-4 sm:p-5 bg-transparent text-zinc-900 dark:text-zinc-100 font-mono text-sm leading-relaxed outline-none resize-none"
                 />
               )}
 
               {viewMode !== 'edit' && (
-                <div className="p-6 overflow-y-auto max-h-[66vh] prose prose-sm dark:prose-invert max-w-none prose-headings:font-bold prose-a:text-purple-500 prose-code:text-purple-500 prose-pre:bg-gray-900 prose-pre:border prose-pre:border-gray-800">
+                <div className="p-5 sm:p-6 overflow-y-auto max-h-[66vh] prose prose-sm dark:prose-invert max-w-none prose-headings:font-semibold prose-a:text-violet-600 dark:prose-a:text-violet-400 prose-pre:bg-zinc-900 prose-pre:text-zinc-100">
                   {content.trim() ? (
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
                   ) : (
-                    <p className="text-gray-400 italic">Предпросмотр документа появится здесь...</p>
+                    <p className="text-zinc-400 italic">Предпросмотр документа появится здесь...</p>
                   )}
                 </div>
               )}
@@ -582,17 +649,17 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
 
       {/* Create Document Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-xl p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 rounded-xl w-full max-w-xl p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white">Новый документ</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600">
-                <FiX size={20} />
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">Новый документ</h3>
+              <button onClick={() => setShowCreateModal(false)} className="text-zinc-400 hover:text-zinc-700">
+                <FiX size={18} />
               </button>
             </div>
             <form onSubmit={handleCreateDoc} className="space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Название документа *
                 </label>
                 <input
@@ -601,12 +668,12 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                   value={newDocTitle}
                   onChange={(e) => setNewDocTitle(e.target.value)}
                   placeholder="Например: Техническое задание v1.0"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-900 dark:text-white outline-none focus:border-purple-500"
+                  className="w-full px-3.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#18181b] border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-zinc-100 outline-none focus:border-violet-500"
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Шаблон</label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-2">Шаблон</label>
+                <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 gap-2">
                   {DOC_TEMPLATES.map((tpl) => (
                     <button
                       type="button"
@@ -615,15 +682,17 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                         setNewDocTemplate(tpl.id);
                         setNewDocIcon(tpl.icon);
                       }}
-                      className={`p-3 rounded-xl border text-left transition-all ${
+                      className={`p-3 rounded-lg border text-left transition-colors ${
                         newDocTemplate === tpl.id
-                          ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/25 ring-1 ring-purple-500'
-                          : 'border-gray-200 dark:border-gray-700 hover:border-purple-400'
+                          ? 'border-violet-600 bg-violet-500/10'
+                          : 'border-zinc-200 dark:border-zinc-800 hover:border-violet-500/50'
                       }`}
                     >
-                      <div className="text-lg mb-1">{tpl.icon}</div>
-                      <div className="text-xs font-semibold text-gray-900 dark:text-white">{tpl.name}</div>
-                      <div className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-2">{tpl.desc}</div>
+                      <div className="w-7 h-7 rounded-md bg-zinc-100 dark:bg-[#18181b] flex items-center justify-center text-zinc-700 dark:text-zinc-300 mb-1.5">
+                        <DocIcon name={tpl.icon} size={13} />
+                      </div>
+                      <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">{tpl.name}</div>
+                      <div className="text-[11px] text-zinc-500 mt-0.5 line-clamp-2">{tpl.desc}</div>
                     </button>
                   ))}
                 </div>
@@ -632,16 +701,16 @@ export default function WorkspaceDocs({ projectId, workspaceId }) {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm"
+                  className="px-4 py-2 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium"
                 >
                   Отмена
                 </button>
                 <button
                   type="submit"
                   disabled={creating || !newDocTitle.trim()}
-                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-sm font-medium flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5"
                 >
-                  <FiCheck size={14} /> {creating ? 'Создание...' : 'Создать'}
+                  <FiCheck size={13} /> {creating ? 'Создание...' : 'Создать'}
                 </button>
               </div>
             </form>
