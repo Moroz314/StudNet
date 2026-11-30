@@ -7,7 +7,9 @@ from .routers import register_routers
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 import logging
+import os
 from .database.s3.base import create_s3_buckets
+from .seed_demo import seed_demo_data
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +39,11 @@ async def lifespan(app: FastAPI):
     Base.metadata.create_all(bind=engine)
     _run_schema_migrations()
     await create_s3_buckets()
+    if os.getenv("SEED_DEMO_DATA", "false").lower() in ("1", "true", "yes"):
+        try:
+            seed_demo_data()
+        except Exception as exc:
+            logger.warning("Demo seed skipped: %s", exc)
     yield
 
 

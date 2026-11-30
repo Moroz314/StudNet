@@ -240,12 +240,14 @@ export default function Main() {
             ) : (
               <div className="space-y-3">
                 {trending.map((post) => {
-                  const pid = post.project_id || post.project?.id || post.id;
-                  const title = post.project_name || post.project?.name || post.title || 'Проект';
-                  const desc = post.description || post.project?.description || '';
+                  const p = post.project || post;
+                  const pid = p.project_id || p.id || post.id;
+                  const title = p.name || p.project_name || p.title || 'Проект';
+                  const desc = p.description || '';
+                  const likes = p.likes_count ?? post.likes_count ?? 0;
                   return (
                     <div
-                      key={post.id || pid}
+                      key={p.id || pid}
                       onClick={() => navigate(`/feed/projects/${pid}`)}
                       className="p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200/80 dark:border-gray-800 hover:border-pink-500/50 cursor-pointer transition-all group"
                     >
@@ -254,9 +256,9 @@ export default function Main() {
                       </h3>
                       {desc && <p className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mb-2">{desc}</p>}
                       <div className="flex items-center justify-between text-[11px] text-gray-400">
-                        <span>{post.category || post.project?.category || 'Проект'}</span>
+                        <span>{p.category || 'Проект'}</span>
                         <span className="flex items-center gap-1 text-pink-500 font-semibold">
-                          <FiHeart size={11} /> {post.likes_count ?? 0}
+                          <FiHeart size={11} /> {likes}
                         </span>
                       </div>
                     </div>
